@@ -27,7 +27,7 @@ const HEADERS = {
 };
 
 // 1.8.8：接入站点分类索引全部分类（索引 5 页 + 首页独有，逐个验证有真实视频）。
-// 排除未成年/乱伦红线类目（teen / 18-year-old / babysitter / son / incesto）；
+// 排除未成年红线类目（teen / 18-year-old / babysitter / son）；乱伦（incesto）为成人虚构题材，1.8.9 加回；
 // 站点中文多为机翻，明显离谱的改成合理中文名；空分类（24 个）不加入。
 const CATEGORIES = [
   { id: 'latest', name: '最新' },
@@ -77,6 +77,7 @@ const CATEGORIES = [
   { id: 'c-great', name: '精选' },
   { id: 'c-gym', name: '健身房' },
   { id: 'c-husband', name: '丈夫' },
+  { id: 'c-incesto', name: '乱伦' },
   { id: 'c-instagram', name: 'Instagram' },
   { id: 'c-jav-censored', name: 'JAV 受限' },
   { id: 'c-joi', name: 'JOI' },
