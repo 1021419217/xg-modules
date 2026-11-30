@@ -2,7 +2,7 @@
 //
 //   列表  /zh/                      首页
 //         /zh/latest-updates/{n}/   最新
-//         /zh/categories/{slug}/{n}/
+//         /zh/categories/{slug}/{n}/   分类（全站 92 个，见 CATEGORIES；1.8.8 起接入）
 //   搜索  /zh/search/{关键词}/        第 1 页
 //         /zh/search/{关键词}/?from_videos={n}   第 n 页（实测翻页参数）
 //   详情  /zh/video/{id}/{slug}/
@@ -26,6 +26,9 @@ const HEADERS = {
   'Referer': SITE + LOC + '/'
 };
 
+// 1.8.8：接入站点分类索引全部分类（索引 5 页 + 首页独有，逐个验证有真实视频）。
+// 排除未成年/乱伦红线类目（teen / 18-year-old / babysitter / son / incesto）；
+// 站点中文多为机翻，明显离谱的改成合理中文名；空分类（24 个）不加入。
 const CATEGORIES = [
   { id: 'latest', name: '最新' },
   { id: 'c-anal', name: '肛门' },
@@ -35,7 +38,91 @@ const CATEGORIES = [
   { id: 'c-lingerie', name: '内衣' },
   { id: 'c-tease', name: '挑逗' },
   { id: 'c-topless', name: '无上装' },
-  { id: 'c-cute', name: '可爱' }
+  { id: 'c-cute', name: '可爱' },
+  { id: 'c-amateur', name: '业余爱好者' },
+  { id: 'c-amateurcouple', name: '业余情侣' },
+  { id: 'c-asian', name: '亚洲的' },
+  { id: 'c-asmr', name: 'ASMR' },
+  { id: 'c-bbc', name: 'BBC' },
+  { id: 'c-bbw', name: 'BBW' },
+  { id: 'c-bdsm', name: 'BDSM' },
+  { id: 'c-begging', name: '乞讨' },
+  { id: 'c-boobies', name: '乳房' },
+  { id: 'c-breasts', name: '乳房' },
+  { id: 'c-breeding', name: 'BREEDING' },
+  { id: 'c-bull', name: '壮汉' },
+  { id: 'c-burch-twins', name: 'Burch Twins' },
+  { id: 'c-bwc', name: 'BWC' },
+  { id: 'c-canadian', name: '加拿大' },
+  { id: 'c-chaturbate', name: 'Chaturbate' },
+  { id: 'c-chinese', name: '中文' },
+  { id: 'c-creampie', name: '内射' },
+  { id: 'c-dildo', name: '假阳具' },
+  { id: 'c-dildo-masturbation', name: '假阳具自慰' },
+  { id: 'c-doctor', name: '医生' },
+  { id: 'c-dominant', name: '主导' },
+  { id: 'c-dp', name: 'DP' },
+  { id: 'c-ebony', name: '乌木' },
+  { id: 'c-fake', name: '仿拍' },
+  { id: 'c-fake-tits', name: '假胸部' },
+  { id: 'c-fansly', name: 'Fansly' },
+  { id: 'c-ffm', name: 'FFM' },
+  { id: 'c-fitgirl', name: 'Fitgirl' },
+  { id: 'c-fitness', name: '健身' },
+  { id: 'c-fivesome', name: '五人组' },
+  { id: 'c-fmm-in-threesome', name: 'FMM 三人行' },
+  { id: 'c-freeuse', name: '随意使用' },
+  { id: 'c-fucking', name: '做爱' },
+  { id: 'c-fucking-machine', name: '性爱机器' },
+  { id: 'c-great', name: '精选' },
+  { id: 'c-gym', name: '健身房' },
+  { id: 'c-husband', name: '丈夫' },
+  { id: 'c-instagram', name: 'Instagram' },
+  { id: 'c-jav-censored', name: 'JAV 受限' },
+  { id: 'c-joi', name: 'JOI' },
+  { id: 'c-messy', name: '凌乱' },
+  { id: 'c-midget', name: '侏儒' },
+  { id: 'c-milf', name: 'MILF' },
+  { id: 'c-nerdy', name: '书呆子' },
+  { id: 'c-nipple-slip', name: '乳头滑落' },
+  { id: 'c-nipples', name: '乳头' },
+  { id: 'c-nsfw', name: 'NSFW' },
+  { id: 'c-office', name: '办公室' },
+  { id: 'c-oil', name: '涂油' },
+  { id: 'c-omegle', name: 'Omegle' },
+  { id: 'c-onlyfans', name: 'Onlyfans' },
+  { id: 'c-panty', name: '内裤' },
+  { id: 'c-park', name: '公园' },
+  { id: 'c-petite', name: '娇小' },
+  { id: 'c-position', name: '体位' },
+  { id: 'c-princess', name: '公主' },
+  { id: 'c-public', name: '公共' },
+  { id: 'c-public-sex', name: '公开性行为' },
+  { id: 'c-puta', name: '西语辣妹' },
+  { id: 'c-rabbit', name: '兔女郎' },
+  { id: 'c-shaved', name: '剃毛' },
+  { id: 'c-showing', name: '翘臀展示' },
+  { id: 'c-sluts', name: '荡妇' },
+  { id: 'c-snapchat', name: 'Snapchat' },
+  { id: 'c-solo-girl', name: '单身女孩' },
+  { id: 'c-strapon', name: '假阳具' },
+  { id: 'c-stretching', name: '拉伸' },
+  { id: 'c-tall', name: '高挑' },
+  { id: 'c-thong', name: '丁字裤' },
+  { id: 'c-threesome', name: '三人行' },
+  { id: 'c-tight', name: '紧致' },
+  { id: 'c-titfuck', name: '乳交' },
+  { id: 'c-titjob', name: '乳交' },
+  { id: 'c-titsjob', name: '乳交' },
+  { id: 'c-titties', name: '巨乳' },
+  { id: 'c-tittyfuck', name: '乳交' },
+  { id: 'c-toys', name: '玩具' },
+  { id: 'c-twitch', name: 'Twitch' },
+  { id: 'c-ukrainian', name: '乌克兰' },
+  { id: 'c-underboob', name: '下胸' },
+  { id: 'c-voyeur', name: '偷窥者' },
+  { id: 'c-youtube', name: '优酷' },
+  { id: 'c-youtuber', name: 'YouTuber' },
 ];
 
 function clean(s) {
