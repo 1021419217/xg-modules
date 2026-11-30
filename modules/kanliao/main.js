@@ -230,8 +230,11 @@ function parseCards(html, options) {
       onlineDate: cardDate(block),
       categoryName: cardCategory(block) || settings.categoryName || '视频',
       channelName: CHANNEL,
-      totalEpisode: 1,
-      episodeCount: 1,
+      // 列表卡片不带集数（站点把多集视频写在详情的 .dplayer 里），此前写死 1
+      // 导致列表显示「共 1 集」、详情显示真实 N 集不一致。留 0 让列表不显示
+      // 假数字，真实集数由 detail() 按 chapters 数量给出。
+      totalEpisode: 0,
+      episodeCount: 0,
     };
     if (settings.authorId) {
       item.authorId = settings.authorId;
