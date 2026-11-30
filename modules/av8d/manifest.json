@@ -1,8 +1,8 @@
 {
   "id": "av8d",
   "name": "AV8D",
-  "version": "1.0.5",
-  "description": "AV8D - 免費高畫質AV線上看（有碼/無碼/素人/FC2）。1.0.4：「最新」不再无限加载重复内容。",
+  "version": "1.0.6",
+  "description": "AV8D - 免費高畫質AV線上看（有碼/無碼/素人/FC2）。1.0.6：修复搜索——此前 search() 是空实现永远返回空，现对接站点 /search?s={关键词}&page={n}，卡片与分页复用列表解析器，并声明 search 能力；顺带把列表项时长从 desc 改到 durationText（符合字段铁律）。1.0.4：「最新」不再无限加载重复内容。",
   "runtime": "js",
   "api": 1,
   "adult": true,
@@ -11,7 +11,9 @@
     "*.av8d.vip",
     "*.tiktokcdn.com"
   ],
-  "capabilities": [],
+  "capabilities": [
+    "search"
+  ],
   "baseUrl": "https://av8d.vip",
   "coverAspect": "landscape",
   "aliases": [

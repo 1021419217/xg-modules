@@ -119,7 +119,8 @@ function toDrama(item) {
     sourceId: item.sourceId,
     title: item.title,
     name: item.title,
-    desc: item.duration ? '時長 ' + item.duration : '',
+    durationText: item.duration || '',
+    desc: '',
     intro: '',
     cover: item.cover,
     totalEpisode: 1,
@@ -332,7 +333,19 @@ module.exports = {
   },
 
   search(page, query) {
-    return { items: [], hasMore: false };
+    const kw = clean(query || '');
+    if (kw === '') return { items: [], hasMore: false };
+    const n = Number(page || 1) < 1 ? 1 : Number(page || 1);
+    // 站点搜索是 GET /search?s={关键词}&page={n}，卡片结构与列表页一致
+    // （video-img-box，24 条/页），直接复用 parseCards / toDrama / hasNextPage。
+    let response;
+    try {
+      response = get('/search?s=' + encodeURIComponent(kw) + (n > 1 ? '&page=' + n : ''), SITE + '/');
+    } catch (error) {
+      return { items: [], hasMore: false, warning: '搜索失败：' + String((error && error.message) || error) };
+    }
+    const items = parseCards(response.text).map(toDrama);
+    return { items: items, hasMore: items.length > 0 && hasNextPage(response.text, n) };
   },
 
   detail: detail,
