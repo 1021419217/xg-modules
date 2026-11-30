@@ -3,7 +3,8 @@
 //   列表  /zh/                      首页
 //         /zh/latest-updates/{n}/   最新
 //         /zh/categories/{slug}/{n}/
-//   搜索  /zh/search/{关键词}/        （一次返回全部，不分页）
+//   搜索  /zh/search/{关键词}/        第 1 页
+//         /zh/search/{关键词}/?from_videos={n}   第 n 页（实测翻页参数）
 //   详情  /zh/video/{id}/{slug}/
 //
 // 详情页 flashvars 直接给 MP4：
@@ -47,10 +48,12 @@ function clean(s) {
     .trim();
 }
 
-function get(path) {
+function get(path, allow404) {
   const url = path.indexOf('http') === 0 ? path : SITE + path;
   const res = host.fetch({ method: 'GET', url: url, headers: HEADERS });
   if (res.status === 429) throw new Error('ViralXXX 限流了，等 1~2 分钟再试');
+  // 搜索翻过末页站点返回 404，此时当作空页处理，不要抛错打断加载。
+  if (res.status === 404 && allow404) return '';
   if (res.status < 200 || res.status >= 300) throw new Error('ViralXXX 返回 HTTP ' + res.status);
   return res.body || '';
 }
@@ -156,9 +159,17 @@ module.exports = {
     const kw = clean(query || '');
     if (!kw) return { items: [], hasMore: false };
     const n = Number(page || 1) < 1 ? 1 : Number(page || 1);
-    if (n > 1) return { items: [], hasMore: false };  // 站点搜索一次返回全部
-    const items = parseCards(get(LOC + '/search/' + encodeURIComponent(kw) + '/')).map(toDrama);
-    return { items: items, hasMore: false };
+    // 站点搜索是 KVS AJAX 分页：?from_videos=2 即第 2 页（实测与第 1 页零重叠）。
+    // 末尾超出总页数会返回 404，get 的 allow404 让它退化成空页。
+    const path = LOC + '/search/' + encodeURIComponent(kw) + '/' + (n > 1 ? '?from_videos=' + n : '');
+    const html = get(path, true);
+    const items = parseCards(html).map(toDrama);
+    // 精确判断下一页：末页 HTML 里没有指向 n+1 的分页按钮（也没有可用的 next）。
+    const nextRe = new RegExp(
+      'class="vx-page-btn"[^>]*data-parameters="[^"]*from_videos\\+from_albums:' + (n + 1) + '"'
+    );
+    const hasMore = items.length > 0 && nextRe.test(html);
+    return { items: items, hasMore: hasMore };
   },
 
   detail(sourceId) {
