@@ -90,6 +90,25 @@ function get(path, referer) {
   return { text: body, url: response.url || url };
 }
 
+// 搜索：/search/A片/{关键词}/?tab=movie&page={n}（站点自己的分页链接就是这格式）
+function searchPath(page, query) {
+  const target = Math.max(1, Number(page) || 1);
+  const word = encodeURIComponent(String(query || '').trim());
+  return '/search/' + encodeURIComponent('A片') + '/' + word + '/?tab=movie&page=' + target;
+}
+
+// 从页面分页链接里读最大页码，避免「满 40 条其实已到最后一页」误判 hasMore
+function maxPageLink(html) {
+  let max = 1;
+  const re = /[?&]page=(\d+)/g;
+  let matched;
+  while ((matched = re.exec(String(html || ''))) !== null) {
+    const n = Number(matched[1]);
+    if (n > max) max = n;
+  }
+  return max;
+}
+
 function listPath(category, page) {
   const entry =
     CATEGORIES.filter(function (item) {
@@ -221,14 +240,20 @@ function detail(sourceId) {
   const cover =
     (/<meta[^>]*property="og:image"[^>]*content="([^"]*)"/.exec(page.text) || [])[1] || '';
 
-  const issuer = /href="\/issuer\/([^"?#\/]+)"/.exec(page.text);
+  // 站点把片商名写成 HTML 实体（href="/issuer/&#x868A;&#x9999;&#x793E;"），
+  // 老正则把实体里的 # 当 URL 片段符排除，导致 maker 一直是空。先放宽字符再解码。
+  const issuer = /href="\/issuer\/([^"?\/]+)"/.exec(page.text);
   const maker = issuer ? decodeEntities(issuer[1]) : '';
 
   const tags = [];
-  const tagLinks = page.text.match(/href="\/keywords\/[^"]*"[^>]*>([^<]{1,20})</g) || [];
+  // 站点标签是 <a href="/keywords/movie/{标签}" title="&#x...;"> <span>标签</span></a>，
+  // 名字在 title 属性和嵌套 span 里；老正则取 > 后紧邻文本，拿到的是换行空白。
+  const tagLinks = page.text.match(/<a[^>]*href="\/keywords\/[^"]*"[^>]*>[\s\S]{0,300}?<\/a>/g) || [];
   for (const entry of tagLinks) {
-    const name = decodeEntities((/>([^<]+)</.exec(entry) || [])[1] || '');
-    if (name !== '' && tags.indexOf(name) < 0 && tags.length < 12) tags.push(name);
+    const titled = /title="([^"]+)"/.exec(entry);
+    const span = /<span[^>]*>([^<]+)<\/span>/.exec(entry);
+    const name = decodeEntities(titled ? titled[1] : (span ? span[1] : ''));
+    if (name !== '' && name !== '分類找片' && tags.indexOf(name) < 0 && tags.length < 12) tags.push(name);
   }
 
   // 结构化数据里的时长、日期、演员（页面上是 JS 渲染，只有 JSON-LD 稳定可取）
@@ -243,6 +268,22 @@ function detail(sourceId) {
   const onlineDate = vo && vo.uploadDate ? String(vo.uploadDate).slice(0, 10) : "";
   const durationText = vo ? isoDurationText(vo.duration) : "";
 
+  // 站点把女优做成 /actor/detail/{uuid}.html 作品页，这才是「作者胶囊」该去的地方。
+  // 老版本把片商名塞进 author，用户点「唯井真寻」时 author() 拿名字去请求
+  // /issuer/唯井真寻 → 404（那是片商路径，女优根本没有片商页）。
+  const firstActor = vo && Array.isArray(vo.actor)
+    ? vo.actor.filter(function (p) { return p && actors.indexOf(String(p.name || '').trim()) >= 0; })[0]
+    : null;
+  const actorUrlText = firstActor && firstActor.url ? String(firstActor.url) : '';
+  const actorId = (/actor\/detail\/([a-f0-9-]+)\.html/.exec(actorUrlText) || [])[1] || '';
+  const authorName = actorId ? actors[0] : maker;
+  const authorId = actorId || (issuer ? decodeEntities(issuer[1]) : '');
+  // /actor/detail/{uuid} 是女优资料页（只有 20 条摘要，?page= 无效）；
+  // /actor/movie/{uuid} 才是完整作品集（实测 53 部、每页 20、翻页零重叠）。
+  const authorUrl = actorId
+    ? SITE + '/actor/movie/' + actorId + '.html'
+    : (issuer ? SITE + '/issuer/' + encodeURIComponent(authorId) : '');
+
   const drama = {
       id: host.dramaId(id),
       source: host.source,
@@ -255,11 +296,11 @@ function detail(sourceId) {
       tags: tags,
       totalEpisode: 1,
       episodeCount: 1,
-      author: maker,
-      // issuer 就是片商：author 与 maker 都填它，片商名在详情页能显示出来
+      author: authorName,
+      // 片商单独放 maker，女优作为作者入口；两者互不覆盖
       maker: maker,
-      authorId: issuer ? issuer[1] : '',
-      authorUrl: issuer ? SITE + '/issuer/' + issuer[1] : '',
+      authorId: authorId,
+      authorUrl: authorUrl,
   };
   if (actors.length > 0) drama.actors = actors;
   if (onlineDate !== "") drama.onlineDate = onlineDate;
@@ -413,29 +454,49 @@ module.exports = {
   },
 
   search(page, query) {
-    return { items: [], hasMore: false };
+    const word = String(query || '').trim();
+    if (word === '') return { items: [], hasMore: false };
+    const target = (page || 1) <= 1 ? 1 : page;
+    const response = get(searchPath(target, word));
+    const items = parseCards(response.text).map(toDrama);
+    return { items: items, hasMore: maxPageLink(response.text) > target };
   },
 
-  // 片商页 /issuer/<名字>?page=N；个别片商没有收录页，降级成空列表而不是报错
+  // 作者入口两路：女优走 /actor/detail/{uuid}.html，片商走 /issuer/{名字}。
+  // authorId 是 uuid 时是女优；否则按片商处理，片商页不存在再用搜索兜底。
   author(authorId, authorName, page) {
-    const key = String(authorId || authorName || '').trim();
-    if (key === '') return { items: [], hasMore: false, warning: '缺少片商' };
+    const id = String(authorId || '').trim();
+    const name = String(authorName || '').trim();
     const target = (page || 1) <= 1 ? 1 : page;
-    let response;
+    const isActor = /^[a-f0-9-]{8,}$/i.test(id);
+    if (!isActor && id === '' && name === '') {
+      return { items: [], hasMore: false, warning: '缺少作者' };
+    }
+    if (isActor) {
+      // 完整作品集 /actor/movie/{uuid}.html?page=N，每页 20 部、翻页零重叠；
+      // /actor/detail/{uuid} 只是资料页，?page= 会重复返回同一批 20 部。
+      const response = get('/actor/movie/' + encodeURIComponent(id) + '.html?page=' + target);
+      const items = parseCards(response.text).map(toDrama);
+      return { items: items, hasMore: items.length >= 20 };
+    }
+    const key = id || name;
+    let response = null;
     try {
       response = get('/issuer/' + encodeURIComponent(key) + '?page=' + target + '&sort=5');
     } catch (error) {
-      return {
-        items: [],
-        hasMore: false,
-        warning: '該片商沒有作品頁：' + String((error && error.message) || error),
-      };
+      // 片商页 404：多半传进来的是女优名（老版本缓存的 authorId），用搜索兜底
+      response = get(searchPath(target, key));
     }
-    const items = parseCards(response.text).map(toDrama);
+    let items = parseCards(response.text).map(toDrama);
     if (items.length === 0) {
-      return { items: [], hasMore: false, warning: '該片商還沒有作品' };
+      // 片商页存在但空：再用搜索兜底一次
+      response = get(searchPath(target, key));
+      items = parseCards(response.text).map(toDrama);
     }
-    return { items: items, hasMore: items.length >= 20 };
+    if (items.length === 0) {
+      return { items: [], hasMore: false, warning: '沒有找到作品：' + key };
+    }
+    return { items: items, hasMore: maxPageLink(response.text) > target || items.length >= 40 };
   },
 
   detail: detail,
