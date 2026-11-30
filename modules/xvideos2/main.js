@@ -351,13 +351,53 @@ function searchImpl(page, query) {
   return { items: raw.map(toDrama), hasMore: raw.length >= 15 };
 }
 
-// 作者作品页：上传者频道页没有视频列表，能出作品的是模特/成人星页，
-// 所以按「模特页 → 上传者频道页 → 名字搜索」依次试，第一个能出卡片的就用。
+// 作者作品页的 JSON 接口（真实浏览器点「視頻」tab 时请求的就是它）：
+//   /{type}/{id}/videos/best/straight/{pageIndex}   pageIndex 从 0 开始
+// 静态 HTML 只给 8 个缩略图，接口才给完整列表（模特 388 条 / 频道 553 条，每页 36）。
+function authorApi(id, name, pageIndex) {
+  const types = ['pornstars', 'profiles', 'amateurs', 'channels'];
+  for (const type of types) {
+    try {
+      const body = get('/' + type + '/' + encodeURIComponent(id) + '/videos/best/straight/' + pageIndex);
+      if (!body || body.charAt(0) !== '{') continue;
+      const data = JSON.parse(body);
+      // 翻过末页时接口明确返回 result:false，直接给空页，别再走兜底弹警告。
+      if (data.result === false) return { items: [], hasMore: false, exhausted: true };
+      if (!data.result || !data.videos || !data.videos.length) continue;
+      const total = Number(data.nb_videos) || 0;
+      const per = Number(data.nb_per_page) || 36;
+      const cur = Number(data.current_page) || 0;
+      const items = data.videos.map(function (v) {
+        return toDrama({
+          sourceId: v.eid,
+          title: clean(v.tf || v.t || v.eid),
+          cover: v.i || v.il || '',
+          durationText: clean(v.d || ''),
+          author: name,
+          authorId: id,
+          authorUrl: SITE + '/' + id
+        });
+      });
+      // 接口直接给了总数，按已翻页数算是否还有下一页，不再靠「条数猜」。
+      return { items: items, hasMore: total > 0 && (cur + 1) * per < total };
+    } catch (e) {
+      try { host.log('XVIDEOS 作者接口失败(' + type + '): ' + e.message); } catch (err) { /* 忽略 */ }
+    }
+  }
+  return null;
+}
+
+// 作者作品页：优先上面的 JSON 接口拿全部作品；接口不可用时退回静态页解析。
 function authorPage(authorId, authorName, page) {
   const n = Number(page || 1) < 1 ? 1 : Number(page || 1);
   const id = String(authorId == null ? '' : authorId).trim().replace(/^\/+|\/+$/g, '');
   const name = clean(authorName || '');
   if (!id && !name) return { items: [], hasMore: false, warning: '缺少作者信息' };
+
+  if (id) {
+    const api = authorApi(id, name, n - 1);
+    if (api) return api;
+  }
 
   const suffix = n > 1 ? '/' + n : '';
   const candidates = [];
