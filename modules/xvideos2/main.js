@@ -3,7 +3,7 @@
 //   列表  /new/{n}            最新
 //         /best/{yyyy-mm}/{n} 本月最佳
 //         /tags/{tag}/{n}     标签（japanese / chinese / asian / amateur …）
-//         /c/{Name-id}/{n}    分类（Big_Tits-23 / Anal-12 / Blowjob-15 …）
+//         /c/{Name-id}/{n}    分类（站点全部 38 个，见 CATEGORIES；1.3.2 起接入）
 //   搜索  /?k={关键词}&p={n}
 //   详情  /video.{code}/{slug}
 //   作者  上传者 /{slug}、模特 /amateurs/{slug} 或 /pornstars/{slug}
@@ -30,6 +30,9 @@ const HEADERS = {
 // 注意：App 的 ValidNativeCategory 会拒绝含 "/" "|" "\" 的分类 id
 //（见 app_categories.go：strings.ContainsAny(category, "|/\\\x00\r\n")），
 // 所以 id 必须是无斜杠的 slug，真实路径放在 path 里。
+// 1.3.2：接入站点全部 /c/ 分类（38 个，逐个验证过都能返回真实视频）。
+// 按用户要求剔除「女同 / 雙性戀 / 男同 / 变性人」及未成年风险分类；
+// 已由上面基础入口覆盖的 6 个分类（巨乳/巨臀/肛交/口交/成熟/金髮）不重复添加。
 const CATEGORIES = [
   { id: 'new', name: '最新', path: '/new/' },
   { id: 'best', name: '本月最佳', path: '/best/' },
@@ -42,7 +45,36 @@ const CATEGORIES = [
   { id: 'anal', name: '肛交', path: '/c/Anal-12' },
   { id: 'blowjob', name: '口交', path: '/c/Blowjob-15' },
   { id: 'mature', name: '成熟', path: '/c/Mature-38' },
-  { id: 'blonde', name: '金髮', path: '/c/Blonde-20' }
+  { id: 'blonde', name: '金髮', path: '/c/Blonde-20' },
+  { id: 'Arab-159', name: '阿拉伯', path: '/c/Arab-159' },
+  { id: 'Cuckold-237', name: '出轨背叛/火辣妻子', path: '/c/Cuckold-237' },
+  { id: 'Femdom-235', name: '调教', path: '/c/Femdom-235' },
+  { id: 'Brunette-25', name: '褐发', path: '/c/Brunette-25' },
+  { id: 'Black_Woman-30', name: '黑人', path: '/c/Black_Woman-30' },
+  { id: 'Redhead-31', name: '紅髮', path: '/c/Redhead-31' },
+  { id: 'Fucked_Up_Family-81', name: '家庭乱搞', path: '/c/Fucked_Up_Family-81' },
+  { id: 'Big_Cock-34', name: '巨屌', path: '/c/Big_Cock-34' },
+  { id: 'Latina-16', name: '拉丁裔', path: '/c/Latina-16' },
+  { id: 'Milf-19', name: '辣媽', path: '/c/Milf-19' },
+  { id: 'Gapes-167', name: '裂开', path: '/c/Gapes-167' },
+  { id: 'Ass-14', name: '美臀', path: '/c/Ass-14' },
+  { id: 'bbw-51', name: '胖女', path: '/c/bbw-51' },
+  { id: 'Squirting-56', name: '喷出', path: '/c/Squirting-56' },
+  { id: 'Fisting-165', name: '拳交', path: '/c/Fisting-165' },
+  { id: 'Gangbang-69', name: '羣交', path: '/c/Gangbang-69' },
+  { id: 'Cumshot-18', name: '射顏', path: '/c/Cumshot-18' },
+  { id: 'Cam_Porn-58', name: '摄像頭', path: '/c/Cam_Porn-58' },
+  { id: 'Stockings-28', name: '絲襪', path: '/c/Stockings-28' },
+  { id: 'Oiled-22', name: '塗油', path: '/c/Oiled-22' },
+  { id: 'Lingerie-83', name: '性感内衣', path: '/c/Lingerie-83' },
+  { id: 'Asian_Woman-32', name: '亞洲的', path: '/c/Asian_Woman-32' },
+  { id: 'Amateur-65', name: '业余模特', path: '/c/Amateur-65' },
+  { id: 'Interracial-27', name: '異族', path: '/c/Interracial-27' },
+  { id: 'Indian-89', name: '印度的', path: '/c/Indian-89' },
+  { id: 'Creampie-40', name: '中出', path: '/c/Creampie-40' },
+  { id: 'Solo_and_Masturbation-33', name: '自慰', path: '/c/Solo_and_Masturbation-33' },
+  { id: 'AI-239', name: 'AI（人工智能）', path: '/c/AI-239' },
+  { id: 'ASMR-229', name: 'ASMR', path: '/c/ASMR-229' }
 ];
 
 function clean(s) {
