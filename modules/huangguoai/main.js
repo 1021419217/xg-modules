@@ -39,10 +39,11 @@ const mirrorDomains = ["agdkczeyx.cc", "lbvrhyir.cc", "aqkmowihz.cc", "xxbgwypx.
 // 标签走 /api/videos/tag/{中文名}，实测必须用中文名（英文 slug 返回空）。
 // tag 项的 apiName 存中文，用于 URL 编码；name 是界面显示名。
 const categories = [
+  // 2026-12-02 实测：ai-huanlian / ai-mogai 在主域名和全部镜像均返回
+  // HTTP 410「内容已下线」，站点已撤掉这两个分类；留着只会让用户点进去
+  // 看到「暂时无法加载」。等站点恢复再补回来，不硬造空分类。
   { id: "ai-duanju", name: "AI 短剧" },
   { id: "ai-manju", name: "AI 漫剧" },
-  { id: "ai-huanlian", name: "AI 换脸" },
-  { id: "ai-mogai", name: "AI 魔改" },
   { id: "tag-xiandai", name: "现代", apiName: "现代" },
   { id: "tag-dushi", name: "都市", apiName: "都市" },
   { id: "tag-luanlun", name: "乱伦", apiName: "乱伦" },
@@ -255,6 +256,15 @@ function resolveUrl(base, ref) {
   return resolved.replace(/^http:/, "https:");
 }
 
+/// 站点封面 URL 带 2 小时时效的 auth_key 签名。App 会缓存剧集数据，
+/// 超过时效后签名失效、图片加载失败变成灰色占位（用户反馈「部分封面不显示」）。
+/// 实测 pic.qnlycc.cn 去掉签名仍可正常返回图片，剥掉 query 让缓存长期有效。
+function stableCover(raw) {
+  const address = parseAddress(raw);
+  if (!address || !address.hostname || address.query === "") return raw;
+  return address.scheme + "://" + address.host + address.path;
+}
+
 function goUnquote(text) {
   if (text.includes("\n")) {
     return null;
@@ -437,7 +447,7 @@ function dramaFromMap(row, pageUrl, category) {
   if (titleNeedsRepair(title, sourceId)) {
     return null;
   }
-  const cover = resolveUrl(pageUrl, firstNonEmpty(...["cover", "coverUrl", "cover_url", "coverImage", "cover_image", "image", "imageUrl", "thumbnail", "poster", "posterUrl"].map((key) => mapString(row, key))));
+  const cover = stableCover(resolveUrl(pageUrl, firstNonEmpty(...["cover", "coverUrl", "cover_url", "coverImage", "cover_image", "image", "imageUrl", "thumbnail", "poster", "posterUrl"].map((key) => mapString(row, key)))));
   const description = firstNonEmpty(mapString(row, "desc"), mapString(row, "description"), mapString(row, "intro"), mapString(row, "summary"));
   const episodes = mapEpisodes(row);
   let status = "";
@@ -882,12 +892,14 @@ module.exports = {
       try {
         // 热门标签走 /api/videos/tag/{中文名}（英文 slug 实测返回空）；
         // 官方分类仍走 /api/videos/category/{route}。
-        // 排序用 new，和官网首页「最近上新」一致——之前用 hot 全是几个月前的老片，
-        // 用户才会觉得软件内容比官网旧。
+        // 2026-12-02：不能用 sort=new。标签接口虽然按标签过滤了（现代 908 /
+        // 都市 855 / 乱伦 241 条），但 new 排序下每个标签的头几部都是同一批
+        // 全站最新片，用户看到「连着几个分类内容一模一样」。站点默认排序
+        // （等同 sort=hot）各标签差异明显，改回默认。
         const path = entry.apiName
           ? "/api/videos/tag/" + encodeURIComponent(entry.apiName)
           : "/api/videos/category/" + encodeURIComponent(entry.id);
-        const body = api(path + "?sort=new&page=" + page + "&size=24");
+        const body = api(path + "?page=" + page + "&size=24");
         found = parseCards(body, siteBaseUrl + "/", entry.name);
       } catch (error) {
         failures.push(entry.name + ": " + error.message);

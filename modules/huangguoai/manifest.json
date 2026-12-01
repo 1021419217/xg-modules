@@ -1,8 +1,8 @@
 {
   "id": "huangguoai",
   "name": "黄果 AI",
-  "version": "1.0.6",
-  "description": "AI 短剧：官方 4 分类 + 官网首页 20 个热门标签；按最近上新排序，内容与官网同步；主域名优先请求，加载更快。",
+  "version": "1.0.7",
+  "description": "AI 短剧：官方 2 个在用分类 + 官网热门标签；按站点默认热度排序避免各分类内容重复；封面去掉时效签名防止缓存过期不显示。",
   "runtime": "js",
   "api": 1,
   "adult": true,
@@ -11,7 +11,8 @@
     "*.lbvrhyir.cc",
     "*.xxbgwypx.cc",
     "*.ediayikma.cc",
-    "*.agdkczeyx.cc"
+    "*.agdkczeyx.cc",
+    "*.aqkmowihz.cc"
   ],
   "capabilities": [
     "search",
@@ -28,7 +29,8 @@
     ".lbvrhyir.cc",
     ".xxbgwypx.cc",
     ".ediayikma.cc",
-    ".agdkczeyx.cc"
+    ".agdkczeyx.cc",
+    ".aqkmowihz.cc"
   ],
   "baseUrl": "https://huangguoai.com",
   "rankings": [
