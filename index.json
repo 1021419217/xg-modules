@@ -19,15 +19,15 @@
     {
       "id": "5lxtv",
       "name": "5L",
-      "version": "1.0.2",
+      "version": "1.0.3",
       "description": "分类视频 · 搜索 · 女优二级页",
       "api": 1,
       "adult": true,
       "repo": "1021419217/xg-modules",
-      "tag": "v1.0.82",
+      "tag": "v1.0.87",
       "path": "modules/5lxtv",
       "sha256": {
-        "manifest.json": "46136b4987bbf683e0b8f01e0e6bed7f464a83daa0d1ee94331fa7f4c08b7926",
+        "manifest.json": "ed97cebf5fcf06dd8147127653fae9b2404cba1f405b356af30d125af2ff57ad",
         "main.js": "e8ed7563a0de480f8322237029fa7de24daf3067a2473c29f23ddfd78655bf38"
       }
     },
@@ -49,15 +49,15 @@
     {
       "id": "avple",
       "name": "AVPLE",
-      "version": "1.0.3",
+      "version": "1.0.4",
       "description": "分類视频 · 搜索 · 片商/女优二级页",
       "api": 1,
       "adult": true,
       "repo": "1021419217/xg-modules",
-      "tag": "v1.0.82",
+      "tag": "v1.0.86",
       "path": "modules/avple",
       "sha256": {
-        "manifest.json": "735d48acf07bfa12f735eee3033bcf3b2367e99f81b5bb474fdceeaca405304b",
+        "manifest.json": "6cd912451ad0de1cd637d3f68fdcb7c5762856ae6ef70a371f69f6db455b2468",
         "main.js": "8af086e63e0b911a405144012c97330a63cb24620d698516fa7b06c3e23fb958"
       }
     },
@@ -334,15 +334,15 @@
     {
       "id": "jable",
       "name": "Jable",
-      "version": "1.0.8",
+      "version": "1.0.9",
       "description": "Jable - JAV streaming, direct HLS",
       "api": 1,
       "adult": true,
       "repo": "1021419217/xg-modules",
-      "tag": "v1.0.82",
+      "tag": "v1.0.85",
       "path": "modules/jable",
       "sha256": {
-        "manifest.json": "53265745bf661ba5d8fc12a85c26bdf8a350bc0dbc1ba416913ad1cdbef4b839",
+        "manifest.json": "80d9e61c08eb4e87358fd025bd99322a477bff093786b49393dcbb14d7cdc983",
         "main.js": "b908091c14c08ad9e253032300fb03a945d569faec3e2773ee90736e745a0997"
       }
     },
@@ -469,15 +469,15 @@
     {
       "id": "p91",
       "name": "91porn",
-      "version": "3.4.9",
+      "version": "3.4.10",
       "description": "91porn：首页最新 + 10 分类 + 搜索。播放地址走 /vlk.php（页面直链在 CDN 上残缺），给出 2 条不同 CDN 的线路；详情 2 请求，点播放 0 请求，MP4 走 Range。3.3.6 起按 43 位 UID 解析上传者（私信锚点 + 信息表双重兜底），支持点作者看其全部作品。 (适配 2026-11 新卡片: vci)",
       "api": 1,
       "adult": true,
       "repo": "1021419217/xg-modules",
-      "tag": "v1.0.82",
+      "tag": "v1.0.89",
       "path": "modules/p91",
       "sha256": {
-        "manifest.json": "fcdf963cae4041aae63deac73d87b9772a596299e5fc2abe6677609e8c5820d3",
+        "manifest.json": "1fc6173ef5c4a9c70dd0766d1835b4b7bae27f50ae10767cb7922676bf6066a8",
         "main.js": "d7aba9de7ec7ec60f0101990f0a26287343fefecc6a6b9549f7bf75653539263"
       }
     },
@@ -559,15 +559,15 @@
     {
       "id": "spankbang",
       "name": "SpankBang",
-      "version": "1.0.3",
+      "version": "1.0.4",
       "description": "SpankBang - 免费成人视频（New / Trending / 分类 / 搜索，含 HLS 多码率）。站点在 Cloudflare 后面，首次使用需在 App 内过一次人机验证。",
       "api": 1,
       "adult": true,
       "repo": "1021419217/xg-modules",
-      "tag": "v1.0.82",
+      "tag": "v1.0.88",
       "path": "modules/spankbang",
       "sha256": {
-        "manifest.json": "6a6801f15b5e4441f6fe8aa5e5992133b645910b2dbca363982ee2cc62db28b4",
+        "manifest.json": "1e7a603ee710428a39f3346975993ee2cfd382076a5e949cf52542cce91a7418",
         "main.js": "7fdf71227defba1ca99f1ea6508e72cce170f08b4125b10d0ef32c10a197e499"
       }
     },
