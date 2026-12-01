@@ -195,9 +195,41 @@ function detailMeta(html) {
   let title = t ? clean(t[1]) : '';
   title = title.replace(/\s*-\s*91porn\s*$/i, '').trim();
   if (SITE_TITLES.indexOf(title.toLowerCase()) >= 0) title = '';
+  // <title> 拿不到时依次兜底 og:title / <h1>：新视频页面有些是空 title，
+  // 直接返回空会导致详情页没标题、也判断不出到底是不是限制页。
+  if (!title) {
+    const og = html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']*)["']/i) ||
+      html.match(/<meta[^>]+content=["']([^"']*)["'][^>]+property=["']og:title["']/i);
+    if (og) title = clean(og[1]).replace(/\s*-\s*91porn\s*$/i, '').trim();
+  }
+  if (!title) {
+    const h1 = html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/);
+    if (h1) title = clean(h1[1]).trim();
+  }
   const poster = html.match(/<video[^>]*poster="([^"]+)"/);
   const dur = html.match(/<span class="duration">([^<]+)<\/span>/);
   return { title: title, poster: poster ? poster[1] : '', duration: dur ? clean(dur[1]) : '' };
+}
+
+// 只在「解析失败 / 没播放地址」时输出，用来一次性看清页面到底是什么：
+// 长度、title / og:title / h1 各自解析到什么、有没有限制语、有几条源、
+// 有没有 vbG 令牌（/vlk.php 换地址要用），以及正文前 120 字。
+// 不带完整 HTML，避免日志被刷爆，也不会泄露 cookie。
+function describePage(html) {
+  const text = String(html || '');
+  const pick = (re) => {
+    const m = text.match(re);
+    return m ? clean(m[1]).replace(/\s+/g, ' ').slice(0, 48) : '';
+  };
+  const plain = clean(text).replace(/\s+/g, ' ').slice(0, 120);
+  return 'len=' + text.length +
+    ' title=' + JSON.stringify(pick(/<title[^>]*>([\s\S]*?)<\/title>/)) +
+    ' og=' + JSON.stringify(pick(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']*)["']/i)) +
+    ' h1=' + JSON.stringify(pick(/<h1[^>]*>([\s\S]*?)<\/h1>/)) +
+    ' 限制语=' + (isLoginLimited(text) ? '是' : '否') +
+    ' 源数=' + decodeSources(text).length +
+    ' vbG=' + (text.indexOf('vbG') >= 0 ? '有' : '无') +
+    ' 正文=' + JSON.stringify(plain);
 }
 
 // 详情页里可能有多条源：明文 <source>、被注释包住的备用源、以及 strencode2 编码的那条。
@@ -714,7 +746,12 @@ module.exports = {
     const html = get('/view_video.php?viewkey=' + key);
     const meta = detailMeta(html);
     // 只有真的解析不出标题时，才可能是登录限制页。正常页面一律放行。
-    if (!meta.title) requireLogin(html, 'detail 解析不到标题');
+    if (!meta.title) {
+      requireLogin(html, 'detail 解析不到标题');
+      try {
+        host.log('91porn 详情页解析不到标题，页面诊断：' + describePage(html));
+      } catch (e) { /* 忽略 */ }
+    }
     try {
       host.log('91porn detail 完成，title=' + String(meta.title || '').slice(0, 16) + '，带 cookie：' + (cookieOf() ? '是' : '否'));
     } catch (e) { /* 忽略 */ }
@@ -881,9 +918,21 @@ module.exports = {
     if (!urls.length) {
       // 先判断是不是登录限制（游客看 7 天内的新视频），再退到通用报错。
       requireLogin(html, 'resolve 无播放地址');
+      try {
+        host.log('91porn 没解析到播放地址，页面诊断：' + describePage(html));
+      } catch (e) { /* 忽略 */ }
       // 不是限制页却也没有地址：视频下架、或整页被 Cloudflare 拦住。
       if (looksBlocked(html)) {
         throw new Error('91porn 被 Cloudflare 拦住了，需要人机验证：请点「去验证」过一下再重试');
+      }
+      // 到这一步已经确认「页面上没有任何播放地址」，此时正文里出现「登录」多半
+      // 就是登录墙（措辞可能和站点那句标准提示不一样）。这里放宽是安全的：
+      // 正常能播的视频根本不会走到这个分支，不会误伤。
+      const head = clean(String(html || '').slice(0, 4000));
+      if (/登录|登錄|login|sign\s*in/i.test(head)) {
+        throw new Error(
+          '91porn 这个视频需要登录后才能观看，需要人机验证式登录：请点「去验证」，在打开的页面里登录 91porn 账号后点「完成」，再重试。'
+        );
       }
       throw new Error('91porn 页面里没有找到播放地址，可能视频已下架');
     }
@@ -1019,10 +1068,16 @@ function fetchPlayUrl(html, page) {
       headers: postHeaders,
       body: JSON.stringify(fingerprint)
     });
-    if (res.status !== 200) return '';
+    if (res.status !== 200) {
+      try { host.log('91porn /vlk.php 返回 HTTP ' + res.status); } catch (e) { /* 忽略 */ }
+      return '';
+    }
     let json = null;
     try { json = JSON.parse(res.body || '{}'); } catch (e) { return ''; }
-    if (!json || !json.u) return '';
+    if (!json || !json.u) {
+      try { host.log('91porn /vlk.php 响应里没有地址：' + String(res.body || '').slice(0, 120)); } catch (e) { /* 忽略 */ }
+      return '';
+    }
     return String(json.u).replace(/^(https?:\/\/[^\/]+)\/\//, '$1/');
   } catch (e) {
     return '';
