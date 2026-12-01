@@ -35,16 +35,30 @@ function uaOf() {
   }
 }
 
-// 游客看到的是「最新视频仅限登录用户观看…游客可以观看 7 天前的视频」，
-// 页面里没有播放地址。这里抛明确的登录提示：文案带「人机验证」是为了让 App
-// 认出来并显示「去验证」按钮，用户点进去在 WebView 里登录一次即可长期有效。
-function requireLogin(html) {
+// 判断页面是不是「游客只能看 7 天前」的限制页。
+// 只认站点自己那句限制语，**绝不能**匹配「登录」「注册」这类通用词——
+// 正常详情页的导航栏也有登录/注册链接，宽泛匹配会把正常页面误判成需要登录，
+// 于是每次请求都抛错、界面反复弹「去验证」，表现成「无限让人验证」。
+function isLoginLimited(html) {
   const text = String(html || '');
-  if (/仅限登录用户|登录或免费注册|游客可以观看\s*7\s*天前|遊客可以觀看\s*7\s*天前/.test(text)) {
-    throw new Error(
-      '91porn 最新视频仅限登录用户观看，需要人机验证式登录：请点「去验证」，在打开的页面里登录 91porn 账号后点「完成」，之后就能正常观看。'
-    );
-  }
+  return /仅限登录用户观看|僅限登錄用戶觀看|游客可以观看\s*7\s*天前|遊客可以觀看\s*7\s*天前/.test(text);
+}
+
+// 判定为限制页时抛错。文案带「人机验证」是为了让 App 显示「去验证」按钮，
+// 用户点进去在 WebView 里登录一次，cookie 就会长期保存下来。
+// 同时记一条诊断日志，带上「这次有没有拿到 cookie」，方便判断登录态有没有生效。
+function requireLogin(html, where) {
+  if (!isLoginLimited(html)) return;
+  let hasCookie = false;
+  try {
+    hasCookie = cookieOf() !== '';
+  } catch (e) { /* 忽略 */ }
+  try {
+    host.log('91porn 判定需要登录（' + where + '），本次请求带 cookie：' + (hasCookie ? '是' : '否'));
+  } catch (e) { /* 忽略 */ }
+  throw new Error(
+    '91porn 最新视频仅限登录用户观看，需要人机验证式登录：请点「去验证」，在打开的页面里登录 91porn 账号后点「完成」，之后就能正常观看。'
+  );
 }
 
 const CATEGORIES = [
@@ -71,6 +85,17 @@ function clean(s) {
     .trim();
 }
 
+// 200 但正文其实是 Cloudflare 挑战页（少见，但会让人误以为「页面正常却没内容」）。
+// 只看前 8000 字符，避免把正常页面尾部的 challenge-platform 脚本当成挑战。
+function looksBlocked(html) {
+  const head = String(html || '').slice(0, 8000).toLowerCase();
+  return head.indexOf('just a moment') >= 0 ||
+    head.indexOf('cf-chl-opt') >= 0 ||
+    head.indexOf('cf_chl_opt') >= 0 ||
+    head.indexOf('checking your browser') >= 0 ||
+    head.indexOf('attention required') >= 0;
+}
+
 function get(path) {
   const url = path.indexOf('http') === 0 ? path : SITE + path;
   const headers = {
@@ -89,6 +114,13 @@ function get(path) {
     headers: headers
   });
   if (res.status < 200 || res.status >= 300) {
+    // 403/429/503 基本都是 Cloudflare 挑战。文案必须带「人机验证」，
+    // 否则 App 只显示一条普通错误、不给「去验证」入口，用户只能干看着。
+    if (res.status === 403 || res.status === 429 || res.status === 503) {
+      throw new Error(
+        '91porn 返回 HTTP ' + res.status + '，需要人机验证：请点「去验证」在应用内通过后重试（已带 cookie：' + (cookieOf() ? '是' : '否') + '）'
+      );
+    }
     throw new Error('91porn 返回 HTTP ' + res.status + '（' + path + '）');
   }
   return res.body || '';
@@ -680,10 +712,12 @@ module.exports = {
     if (!id) throw new Error('缺少 viewkey');
     const key = id[0];
     const html = get('/view_video.php?viewkey=' + key);
-    // 游客打开 7 天内的新视频时，站点只显示登录限制、不给内容。
-    // 抛带「人机验证」的错误，App 才会给「去验证」按钮让用户登录。
-    requireLogin(html);
     const meta = detailMeta(html);
+    // 只有真的解析不出标题时，才可能是登录限制页。正常页面一律放行。
+    if (!meta.title) requireLogin(html, 'detail 解析不到标题');
+    try {
+      host.log('91porn detail 完成，title=' + String(meta.title || '').slice(0, 16) + '，带 cookie：' + (cookieOf() ? '是' : '否'));
+    } catch (e) { /* 忽略 */ }
 
     // 播放地址必须走 /vlk.php。
     // 页面 HTML 里的 strencode2 地址是 fallback（fake()），实测大量视频在 CDN 上残缺：
@@ -843,14 +877,15 @@ module.exports = {
 
     // ③ 兜底：缓存没有或地址过期，现拉一次详情页
     const html = get('/view_video.php?viewkey=' + key);
-    // 游客看 7 天内的新视频时，站点只给登录提示、不给播放地址。
-    // 这里必须抛「能被 App 认出来」的错误（文案带「人机验证」），界面才会出现
-    // 「去验证」按钮，用户点进去在 WebView 里登录一次，cookie 就长期保存下来。
-    // 旧文案「仅限登录用户观看」不含识别关键词，用户只会看到报错、没有登录入口。
-    requireLogin(html);
     const urls = decodeSources(html);
     if (!urls.length) {
-      throw new Error('91porn 页面里没有找到播放地址，可能需要人机验证登录后重试');
+      // 先判断是不是登录限制（游客看 7 天内的新视频），再退到通用报错。
+      requireLogin(html, 'resolve 无播放地址');
+      // 不是限制页却也没有地址：视频下架、或整页被 Cloudflare 拦住。
+      if (looksBlocked(html)) {
+        throw new Error('91porn 被 Cloudflare 拦住了，需要人机验证：请点「去验证」过一下再重试');
+      }
+      throw new Error('91porn 页面里没有找到播放地址，可能视频已下架');
     }
 
     //   带 &f=  → HTTP 206 直接返回正片；不带 → 302 跳去提示片
