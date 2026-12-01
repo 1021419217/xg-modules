@@ -35,11 +35,34 @@ const baseMirrors = [
 // 实测发现还有第 5 个后缀 aqkmowihz.cc（上面 baseMirrors 里没列），
 // 它的 ea3 前缀节点 API 完全可用，一并纳入动态生成。
 const mirrorDomains = ["agdkczeyx.cc", "lbvrhyir.cc", "aqkmowihz.cc", "xxbgwypx.cc", "ediayikma.cc"];
+// 官方 4 个分类（/api/site/categories/video 实测）+ 官网首页 20 个热门标签。
+// 标签走 /api/videos/tag/{中文名}，实测必须用中文名（英文 slug 返回空）。
+// tag 项的 apiName 存中文，用于 URL 编码；name 是界面显示名。
 const categories = [
   { id: "ai-duanju", name: "AI 短剧" },
   { id: "ai-manju", name: "AI 漫剧" },
   { id: "ai-huanlian", name: "AI 换脸" },
   { id: "ai-mogai", name: "AI 魔改" },
+  { id: "tag-xiandai", name: "现代", apiName: "现代" },
+  { id: "tag-dushi", name: "都市", apiName: "都市" },
+  { id: "tag-luanlun", name: "乱伦", apiName: "乱伦" },
+  { id: "tag-dananzhu", name: "大男主", apiName: "大男主" },
+  { id: "tag-shunv", name: "熟女", apiName: "熟女" },
+  { id: "tag-lvmao", name: "绿帽", apiName: "绿帽" },
+  { id: "tag-hougong", name: "后宫", apiName: "后宫" },
+  { id: "tag-muzi", name: "母子", apiName: "母子" },
+  { id: "tag-xitong", name: "系统", apiName: "系统" },
+  { id: "tag-xiaoyuan", name: "校园", apiName: "校园" },
+  { id: "tag-gufeng", name: "古风", apiName: "古风" },
+  { id: "tag-zhichang", name: "职场", apiName: "职场" },
+  { id: "tag-tianchong", name: "甜宠", apiName: "甜宠" },
+  { id: "tag-qihuan", name: "奇幻", apiName: "奇幻" },
+  { id: "tag-nixi", name: "逆袭", apiName: "逆袭" },
+  { id: "tag-naodong", name: "脑洞", apiName: "脑洞" },
+  { id: "tag-danvzhu", name: "大女主", apiName: "大女主" },
+  { id: "tag-ntr", name: "NTR", apiName: "ntr" },
+  { id: "tag-chuanyue", name: "穿越", apiName: "穿越" },
+  { id: "tag-nianxia", name: "年下", apiName: "年下" },
 ];
 const rankingBoards = {
   "huangguo-hot": { name: "热播榜", path: "hot" },
@@ -429,7 +452,9 @@ function dramaFromMap(row, pageUrl, category) {
     remark = status === "finished" ? "全" + episodes + "集" : "更新至 " + episodes + " 集";
   }
   const viewKeys = ["views", "view_count", "viewCount", "view_num", "viewNum", "views_text", "view_count_text", "play_count", "playCount", "play_num", "playNum", "play_count_text", "hits", "hit_count", "plays", "play"];
-  const dateKeys = ["onlineDate", "online_date", "online_time", "onlineTime", "publish_date", "publishDate", "publish_time", "publishTime", "release_date", "releaseDate"];
+  // 站点接口用 created_at / new_at 装上架时间（实测 2026-12-01 21:40:49），
+  // 之前没列进 dateKeys 导致 onlineDate 一直是空的。
+  const dateKeys = ["onlineDate", "online_date", "online_time", "onlineTime", "publish_date", "publishDate", "publish_time", "publishTime", "release_date", "releaseDate", "created_at", "new_at"];
   const drama = {
     id: host.dramaId(sourceId),
     source: host.source,
@@ -535,14 +560,14 @@ function urlCandidates(raw) {
       found.push(candidate);
     }
   };
-  baseMirrors.forEach((mirror, index) => {
-    if (index === 0) {
-      for (const generated of generatedMirrors(raw, 8)) {
-        add(rehost(raw, generated));
-      }
-    }
-    add(rehost(raw, mirror));
-  });
+  // 主域名优先：实测 huangguoai.com 直连 200，放第一位让绝大多数请求一次命中，
+  // 不再先试一堆生成镜像/死域名等超时（这是「进去刷新很久」的主因）。
+  add(raw);
+  // 生成镜像从 8 个减到 3 个，只作兜底——站点稳定的时候根本用不到。
+  for (const generated of generatedMirrors(raw, 3)) {
+    add(rehost(raw, generated));
+  }
+  baseMirrors.forEach((mirror) => add(rehost(raw, mirror)));
   return found.length === 0 ? [raw] : found;
 }
 
@@ -855,7 +880,14 @@ module.exports = {
     for (const entry of selected) {
       let found = [];
       try {
-        const body = api("/api/videos/category/" + encodeURIComponent(entry.id) + "?sort=hot&page=" + page + "&size=24");
+        // 热门标签走 /api/videos/tag/{中文名}（英文 slug 实测返回空）；
+        // 官方分类仍走 /api/videos/category/{route}。
+        // 排序用 new，和官网首页「最近上新」一致——之前用 hot 全是几个月前的老片，
+        // 用户才会觉得软件内容比官网旧。
+        const path = entry.apiName
+          ? "/api/videos/tag/" + encodeURIComponent(entry.apiName)
+          : "/api/videos/category/" + encodeURIComponent(entry.id);
+        const body = api(path + "?sort=new&page=" + page + "&size=24");
         found = parseCards(body, siteBaseUrl + "/", entry.name);
       } catch (error) {
         failures.push(entry.name + ": " + error.message);

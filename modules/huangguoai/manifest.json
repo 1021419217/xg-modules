@@ -1,8 +1,8 @@
 {
   "id": "huangguoai",
   "name": "黄果 AI",
-  "version": "1.0.5",
-  "description": "AI 短剧",
+  "version": "1.0.6",
+  "description": "AI 短剧：官方 4 分类 + 官网首页 20 个热门标签；按最近上新排序，内容与官网同步；主域名优先请求，加载更快。",
   "runtime": "js",
   "api": 1,
   "adult": true,
