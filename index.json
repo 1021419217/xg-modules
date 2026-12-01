@@ -469,16 +469,16 @@
     {
       "id": "p91",
       "name": "91porn",
-      "version": "3.4.13",
+      "version": "3.4.14",
       "description": "91porn：首页最新 + 10 分类 + 搜索。播放地址走 /vlk.php（页面直链在 CDN 上残缺），给出 2 条不同 CDN 的线路；详情 2 请求，点播放 0 请求，MP4 走 Range。3.3.6 起按 43 位 UID 解析上传者（私信锚点 + 信息表双重兜底），支持点作者看其全部作品。 (适配 2026-11 新卡片: vci)",
       "api": 1,
       "adult": true,
       "repo": "1021419217/xg-modules",
-      "tag": "v1.0.94",
+      "tag": "v1.0.95",
       "path": "modules/p91",
       "sha256": {
-        "manifest.json": "aea98c175231b416bd9219c68ad5841fc174be6daa191f95b066ceed8782cdef",
-        "main.js": "fb77c0aadeb727419369f56fcb6736b4e960016099ba0b26c90583b44c05176c"
+        "manifest.json": "1773a0cb90eb0cbeb4018c9cf67a06770ca1054144096677eef1a468596078c9",
+        "main.js": "b2141d2cda369e319a1759f8ea40070710ccb3d8871f5e8a5d553ea0eca10003"
       }
     },
     {
