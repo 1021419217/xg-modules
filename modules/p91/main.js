@@ -222,6 +222,12 @@ function describePage(html) {
     return m ? clean(m[1]).replace(/\s+/g, ' ').slice(0, 48) : '';
   };
   const plain = clean(text).replace(/\s+/g, ' ').slice(0, 120);
+  // 登录态特征：登录后页面会出现「退出 / Logout」链接并显示用户名；
+  // 游客只有「登录 / 注册」。这比「有没有带 cookie」更能说明站点到底认不认。
+  const body = clean(text).replace(/\s+/g, ' ');
+  const welcomeName = (body.match(/欢迎[,，:：]?\s*([^\s<]{0,20})/) || [])[1] || '';
+  const hasLogout = /退出|登出|logout|log\s*out|sign\s*out/i.test(text);
+  const loggedIn = hasLogout || (welcomeName !== '' && !/^游客|^遊客|^guest/i.test(welcomeName));
   return 'len=' + text.length +
     ' title=' + JSON.stringify(pick(/<title[^>]*>([\s\S]*?)<\/title>/)) +
     ' og=' + JSON.stringify(pick(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']*)["']/i)) +
@@ -229,6 +235,10 @@ function describePage(html) {
     ' 限制语=' + (isLoginLimited(text) ? '是' : '否') +
     ' 源数=' + decodeSources(text).length +
     ' vbG=' + (text.indexOf('vbG') >= 0 ? '有' : '无') +
+    ' 登录态=' + (loggedIn ? '已登录' : '未登录') +
+    ' 欢迎名=' + JSON.stringify(welcomeName.slice(0, 16)) +
+    ' 退出链接=' + (hasLogout ? '有' : '无') +
+    ' 注释块=' + (text.split('<!--').length - 1) +
     ' 正文=' + JSON.stringify(plain);
 }
 
