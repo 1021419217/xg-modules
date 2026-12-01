@@ -435,6 +435,29 @@ function mediaAddress(body) {
   return main || found[0];
 }
 
+// 无码厂牌是站点导航「观看日本 AV → 无码影片」下的独立入口，路径是 /cn/{slug}，
+// 不在 /cn/genres 里，所以 categories() 抓不到。逐个 curl 验证过：每个都是
+// HTTP 200 + 12 张真实卡片、?page=1/2 内容不重叠、卡片 slug 符合 slugPattern。
+// id 用厂牌 slug（全是小写字母数字，不与 genres 的中文 slug 冲突）。
+const UNCENSORED_SITES = [
+  { id: "uncensored-leak", name: "无码流出" },
+  { id: "fc2", name: "FC2" },
+  { id: "heyzo", name: "HEYZO" },
+  { id: "tokyohot", name: "东京热" },
+  { id: "1pondo", name: "一本道" },
+  { id: "caribbeancom", name: "Caribbeancom" },
+  { id: "caribbeancompr", name: "Caribbeancompr" },
+  { id: "10musume", name: "10musume" },
+  { id: "pacopacomama", name: "pacopacomama" },
+  { id: "gachinco", name: "Gachinco" },
+  { id: "xxxav", name: "XXX-AV" },
+  { id: "marriedslash", name: "人妻斩" },
+  { id: "naughty4610", name: "顽皮 4610" },
+  { id: "naughty0930", name: "顽皮 0930" },
+];
+
+const UNCENSORED_IDS = new Set(UNCENSORED_SITES.map((entry) => entry.id));
+
 // 预拉 master 并解析各档位：模块侧一次性拿到 1080/720/480 的具体地址，
 // 播放器不用再为了「选档」多跑一次请求，卡了也能直接切档位。
 function playlistLevels(master, referer) {
@@ -505,6 +528,9 @@ function fetchCatalogPage(page, category, query) {
   let address = siteBaseUrl + "/cn/new";
   if (query !== "") {
     address = siteBaseUrl + "/cn/search/" + pathEscape(query);
+  } else if (UNCENSORED_IDS.has(category)) {
+    // 无码厂牌是独立路径 /cn/{slug}，不是 /cn/genres/{slug}。
+    address = siteBaseUrl + "/cn/" + pathEscape(category);
   } else if (category !== "") {
     address = siteBaseUrl + "/cn/genres/" + pathEscape(category);
   }
@@ -571,7 +597,14 @@ module.exports = {
         names[slug] = name;
       }
     }
-    return order.slice(0, 200).map((slug) => ({ id: slug, name: truncate(names[slug], 48) }));
+    // 无码厂牌不在 /cn/genres 里，单独补进来，放在最前（用户点名的入口优先可见）。
+    const featured = UNCENSORED_SITES.map((entry) => ({ id: entry.id, name: truncate(entry.name, 48) }));
+    const seen = new Set(featured.map((entry) => entry.id));
+    const rest = order
+      .filter((slug) => !seen.has(slug))
+      .slice(0, 200)
+      .map((slug) => ({ id: slug, name: truncate(names[slug], 48) }));
+    return [...featured, ...rest];
   },
 
   catalogPage(page, category) {
