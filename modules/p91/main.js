@@ -13,6 +13,40 @@
 const SITE = 'https://www.91porn.com';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
+// 站点登录态。
+// 91porn 现在对游客做了限制：最新视频仅登录用户可看，游客只能看 7 天前的。
+// App 的「去验证」WebView 里点「完成」时会把整站 cookie 全量存下来（复用它过
+// 人机验证的那条链路），这里读出来带给每个请求，就等于以登录用户身份浏览。
+// 没登录时返回空串，照常走游客模式（能看 7 天前的，不会报错）。
+// 注意同时要带上解登录时的真实 UA：站点把会话和 UA 绑在一起，UA 一换就变成未登录。
+function cookieOf() {
+  try {
+    return String(host.challengeCookie('91porn.com') || '');
+  } catch (e) {
+    return '';
+  }
+}
+
+function uaOf() {
+  try {
+    return String(host.challengeUA('91porn.com') || '') || UA;
+  } catch (e) {
+    return UA;
+  }
+}
+
+// 游客看到的是「最新视频仅限登录用户观看…游客可以观看 7 天前的视频」，
+// 页面里没有播放地址。这里抛明确的登录提示：文案带「人机验证」是为了让 App
+// 认出来并显示「去验证」按钮，用户点进去在 WebView 里登录一次即可长期有效。
+function requireLogin(html) {
+  const text = String(html || '');
+  if (/仅限登录用户|登录或免费注册|游客可以观看\s*7\s*天前|遊客可以觀看\s*7\s*天前/.test(text)) {
+    throw new Error(
+      '91porn 最新视频仅限登录用户观看，需要人机验证式登录：请点「去验证」，在打开的页面里登录 91porn 账号后点「完成」，之后就能正常观看。'
+    );
+  }
+}
+
 const CATEGORIES = [
   { id: 'watch', name: '首页最新' },
   { id: 'hd', name: '高清' },
@@ -39,16 +73,20 @@ function clean(s) {
 
 function get(path) {
   const url = path.indexOf('http') === 0 ? path : SITE + path;
+  const headers = {
+    'User-Agent': uaOf(),
+    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+    'Accept-Language': 'zh-CN,zh;q=0.9',
+    'Referer': SITE + '/'
+  };
+  // 登录后带上会话 cookie，游客为空则不带（站点按游客处理，只给 7 天前的）。
+  const cookie = cookieOf();
+  if (cookie) headers['Cookie'] = cookie;
   const res = host.fetch({
     method: 'GET',
     url: url,
     timeoutMs: 20000,
-    headers: {
-      'User-Agent': UA,
-      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-      'Accept-Language': 'zh-CN,zh;q=0.9',
-      'Referer': SITE + '/'
-    }
+    headers: headers
   });
   if (res.status < 200 || res.status >= 300) {
     throw new Error('91porn 返回 HTTP ' + res.status + '（' + path + '）');
@@ -642,6 +680,9 @@ module.exports = {
     if (!id) throw new Error('缺少 viewkey');
     const key = id[0];
     const html = get('/view_video.php?viewkey=' + key);
+    // 游客打开 7 天内的新视频时，站点只显示登录限制、不给内容。
+    // 抛带「人机验证」的错误，App 才会给「去验证」按钮让用户登录。
+    requireLogin(html);
     const meta = detailMeta(html);
 
     // 播放地址必须走 /vlk.php。
@@ -802,14 +843,14 @@ module.exports = {
 
     // ③ 兜底：缓存没有或地址过期，现拉一次详情页
     const html = get('/view_video.php?viewkey=' + key);
+    // 游客看 7 天内的新视频时，站点只给登录提示、不给播放地址。
+    // 这里必须抛「能被 App 认出来」的错误（文案带「人机验证」），界面才会出现
+    // 「去验证」按钮，用户点进去在 WebView 里登录一次，cookie 就长期保存下来。
+    // 旧文案「仅限登录用户观看」不含识别关键词，用户只会看到报错、没有登录入口。
+    requireLogin(html);
     const urls = decodeSources(html);
     if (!urls.length) {
-      // 站点 2026-11 起限制：3 天内的新视频仅登录用户可看，游客拿不到地址。
-      // 老视频（本月最热等）仍然正常，实测 strencode2 / .mp4 都在。
-      if (html.indexOf('仅限登录用户') >= 0) {
-        throw new Error('91porn 新视频仅限登录用户观看，3 天前的视频游客可以直接看');
-      }
-      throw new Error('页面里没有找到播放地址（可能需要登录）');
+      throw new Error('91porn 页面里没有找到播放地址，可能需要人机验证登录后重试');
     }
 
     //   带 &f=  → HTTP 206 直接返回正片；不带 → 302 跳去提示片
@@ -879,7 +920,8 @@ function mediaOf(url, page, durationMs) {
     credentials: {
       referer: page,
       origin: SITE,
-      userAgent: UA
+      // 用解登录/过验证时的真实 UA：站点把会话绑在这个 UA 上，换成 Chrome 会被判未登录。
+      userAgent: uaOf()
     }
   };
   const expiresMs = tokenExpiryMs(single);
@@ -910,7 +952,6 @@ function fetchPlayUrl(html, page) {
   const g = (html.match(/vbG\s*=\s*"([^"]+)"/) || [])[1];
   const t = (html.match(/vbGT\s*=\s*"([^"]+)"/) || [])[1];
   if (!g || !t) return '';
-
   const fingerprint = {
     g: g,
     t: t,
@@ -927,17 +968,20 @@ function fetchPlayUrl(html, page) {
   };
 
   try {
+    const postHeaders = {
+      'User-Agent': uaOf(),
+      'Referer': page,
+      'Origin': SITE,
+      'Content-Type': 'text/plain',
+      'Accept': '*/*'
+    };
+    const postCookie = cookieOf();
+    if (postCookie) postHeaders['Cookie'] = postCookie;
     const res = host.fetch({
       method: 'POST',
       url: SITE + '/vlk.php',
       timeoutMs: 12000,
-      headers: {
-        'User-Agent': UA,
-        'Referer': page,
-        'Origin': SITE,
-        'Content-Type': 'text/plain',
-        'Accept': '*/*'
-      },
+      headers: postHeaders,
       body: JSON.stringify(fingerprint)
     });
     if (res.status !== 200) return '';
