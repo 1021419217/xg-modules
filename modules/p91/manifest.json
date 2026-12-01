@@ -1,8 +1,8 @@
 {
   "id": "p91",
   "name": "91porn",
-  "version": "3.4.14",
-  "description": "91视频：登录态支持。诊断日志新增「登录态/欢迎名/退出链接/注释块」，用于判断站点是否认可登录 cookie。",
+  "version": "3.4.15",
+  "description": "91视频：登录态支持。识别「200 但内容被 HTML 注释包住」的软屏蔽空壳页，自动登记给 WebView 重抓（指纹一致才能拿到真页面）；过滤 Free video 模板标题。",
   "runtime": "js",
   "api": 1,
   "adult": true,

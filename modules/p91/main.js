@@ -189,6 +189,35 @@ function listPath(category, page) {
 // 真实文本拆进 data-xxxxx 属性由 JS 重组）。所以这里经常只能拿到站名或空串，
 // 统一归零，交给 App 用列表页的标题兜底（Drama.merge 里 fresh.title 为空时保留原值）。
 const SITE_TITLES = ['91porn', '91 porn', '91porn.com', '91porn.com - free'];
+// h1 兜底会取到 "Free video" —— 那是 91porn 列表页模板自带的通用标题，
+// 不是视频标题。不过滤的话会被当成「解析成功」，反而掩盖了空壳页。
+// 91porn 把真页面内容用 HTML 注释包起来做软屏蔽时，页面状态码仍是 200，
+// 不会触发 App 的验证流程。这里识别这种空壳页并 noteChallenge，
+// 交回给真 WebView 去抓（WebView 的指纹和 UA 一致，实测能拿到 8 万字符真页面）。
+const GENERIC_TITLES = ['free video', 'free  video', 'free videos'];
+
+// 页面是不是「被站点软屏蔽的空壳」。
+// 实测 91porn 对「UA 声称是 Safari、TLS 指纹却是别的客户端」的请求会返回 200，
+// 但正文只给页面头部，真正的视频内容被大量 HTML 注释包住：
+//   长度只有一万出头（正常详情页 4 万+）、没有播放器（无 source / vbG）、
+//   却有一堆 <!-- 注释块。
+// 关键：这种页面状态码是 200，不会触发 App 的「需要验证」流程，于是永远拿不到
+// 真页面。识别出来后要主动 noteChallenge 登记，交给 App 用真 WebView 去抓——
+// WebView 的指纹和 UA 是一致的，实测能拿到 8 万字符的真页面。
+function isEmptyShell(html) {
+  const text = String(html || '');
+  if (text.length > 30000) return false;
+  const comments = text.split('<!--').length - 1;
+  const hasPlayer = text.indexOf('vbG') >= 0 || /<source[^>]+src=/.test(text);
+  return !hasPlayer && comments >= 5;
+}
+
+// 登记该 URL，让 App 用验证过的 WebView 重抓并塞进页缓存。
+function askWebView(pageUrl) {
+  try {
+    if (typeof host.noteChallenge === 'function') host.noteChallenge(pageUrl);
+  } catch (e) { /* 老版本 App 没有这个接口时忽略 */ }
+}
 
 function detailMeta(html) {
   const t = html.match(/<title[^>]*>([\s\S]*?)<\/title>/);
@@ -206,6 +235,8 @@ function detailMeta(html) {
     const h1 = html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/);
     if (h1) title = clean(h1[1]).trim();
   }
+  // "Free video" 是站点模板标题，等于没解析到。
+  if (GENERIC_TITLES.indexOf(title.replace(/\s+/g, ' ').toLowerCase()) >= 0) title = '';
   const poster = html.match(/<video[^>]*poster="([^"]+)"/);
   const dur = html.match(/<span class="duration">([^<]+)<\/span>/);
   return { title: title, poster: poster ? poster[1] : '', duration: dur ? clean(dur[1]) : '' };
@@ -753,11 +784,19 @@ module.exports = {
     const id = String(sourceId || '').match(/[0-9a-f]{12,32}/);
     if (!id) throw new Error('缺少 viewkey');
     const key = id[0];
+    const pageUrl = SITE + '/view_video.php?viewkey=' + key;
     const html = get('/view_video.php?viewkey=' + key);
     const meta = detailMeta(html);
-    // 只有真的解析不出标题时，才可能是登录限制页。正常页面一律放行。
+    // 只有真的解析不出标题时，才可能是登录限制页或空壳页。正常页面一律放行。
     if (!meta.title) {
       requireLogin(html, 'detail 解析不到标题');
+      if (isEmptyShell(html)) {
+        askWebView(pageUrl);
+        try {
+          host.log('91porn 详情页被站点屏蔽（内容在注释里），已登记交给 WebView 重抓：' + key);
+        } catch (e) { /* 忽略 */ }
+        throw new Error('91porn 页面被站点屏蔽（内容被注释），已请应用用浏览器重新抓取，请稍等后点重试');
+      }
       try {
         host.log('91porn 详情页解析不到标题，页面诊断：' + describePage(html));
       } catch (e) { /* 忽略 */ }
@@ -928,6 +967,14 @@ module.exports = {
     if (!urls.length) {
       // 先判断是不是登录限制（游客看 7 天内的新视频），再退到通用报错。
       requireLogin(html, 'resolve 无播放地址');
+      // 200 但内容被注释包住的空壳页：登记给 WebView 重抓，不要当成「已下架」。
+      if (isEmptyShell(html)) {
+        askWebView(page);
+        try {
+          host.log('91porn 播放页被站点屏蔽（内容在注释里），已登记交给 WebView 重抓：' + key);
+        } catch (e) { /* 忽略 */ }
+        throw new Error('91porn 页面被站点屏蔽（内容被注释），已请应用用浏览器重新抓取，请稍等后点重试');
+      }
       try {
         host.log('91porn 没解析到播放地址，页面诊断：' + describePage(html));
       } catch (e) { /* 忽略 */ }
