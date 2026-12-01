@@ -1,0 +1,28 @@
+{
+  "id": "wowxxx",
+  "name": "WOWXXX",
+  "version": "1.0.0",
+  "description": "WOWXXX.TO（原 WOW.XXX）中文站：分类 · 最新/热门 · 搜索 · 女优作品页。列表与详情均为服务端渲染，详情 JSON-LD 提供时长与上传日期，信息区提供女优/片商/类别；视频为带时效 token 的直链 mp4，播放前重新取详情刷新地址。分类控制在 100 个以内，避免 App 首页 tab 过多导致切换卡顿。",
+  "runtime": "js",
+  "api": 1,
+  "adult": true,
+  "hosts": [
+    "www.wowxxx.to",
+    "wowxxx.to",
+    "*.wowxxx.to",
+    "img.wowxxx.to",
+    "cast.wowxxx.to",
+    "fpvcdn.com",
+    "*.fpvcdn.com",
+    "*.ahcdn.com"
+  ],
+  "capabilities": [
+    "search"
+  ],
+  "baseUrl": "https://www.wowxxx.to",
+  "coverAspect": "landscape",
+  "aliases": [
+    "wowxxx.to",
+    "www.wowxxx.to"
+  ]
+}
