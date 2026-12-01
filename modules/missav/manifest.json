@@ -1,8 +1,8 @@
 {
   "id": "missav",
   "name": "MissAV",
-  "version": "1.0.9",
-  "description": "分类视频 · 在线搜索。1.0.9：新增无码影片下的 14 个子分类（无码流出/FC2/HEYZO/东京热/一本道/Caribbeancom 系列/10musume/pacopacomama/Gachinco/XXX-AV/人妻斩/顽皮 4610/顽皮 0930），排在分类最前；这些是独立厂牌路径 /cn/{slug}，不走 genres。",
+  "version": "1.0.10",
+  "description": "分类视频 · 在线搜索。1.0.10：新增无码影片下的 13 个子分类（FC2/HEYZO/东京热/一本道/Caribbeancom 系列/10musume/pacopacomama/Gachinco/XXX-AV/人妻斩/顽皮 4610/顽皮 0930），排在分类最前；这些是独立厂牌路径 /cn/{slug}，不走 genres。「无码流出」沿用站点原有榜单入口，避免首页出现两个同名 tab。",
   "runtime": "js",
   "api": 1,
   "adult": true,

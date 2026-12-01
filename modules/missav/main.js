@@ -440,7 +440,8 @@ function mediaAddress(body) {
 // HTTP 200 + 12 张真实卡片、?page=1/2 内容不重叠、卡片 slug 符合 slugPattern。
 // id 用厂牌 slug（全是小写字母数字，不与 genres 的中文 slug 冲突）。
 const UNCENSORED_SITES = [
-  { id: "uncensored-leak", name: "无码流出" },
+  // 「无码流出」(uncensored-leak) 已由 manifest 里的同名榜单提供，且榜单和
+  // 分类在首页是同一排 tab；再加一个同名分类会出现两个入口，故不重复添加。
   { id: "fc2", name: "FC2" },
   { id: "heyzo", name: "HEYZO" },
   { id: "tokyohot", name: "东京热" },
