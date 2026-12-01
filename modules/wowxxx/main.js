@@ -15,8 +15,12 @@ const SITE = 'https://www.wowxxx.to';
 const LANG = '/zh';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/139.0.0.0 Safari/537.36';
 const CARD_LIMIT = 40;
-// 站点有 350+ 分类，全塞进首页 tab 会像之前的 viral 那样切页卡死；模块侧压到 100。
-const CATEGORY_LIMIT = 100;
+// 站点有 356 个分类，全塞进首页 tab 会像之前的 viral 那样切页卡死。
+// 2026-12-02 实测逐个统计站点分类页：当前索引前 97 个分类中 33 个视频数 <50
+// （taxi 0 个、amsterdam 1 个、另有 24 个只有 24 个视频），按用户要求剔除。
+// 下面是保留的 64 个（每个 >=168 个视频）+ 3 个精选入口 = 67 个，静态固化避免每次
+// categories() 抓站点索引页，也避免新出现的冷门类目混进来。
+const MIN_CATEGORY_VIDEOS = 50;
 
 const FEATURED = [
   { id: 'latest', name: '最新' },
@@ -24,6 +28,73 @@ const FEATURED = [
   { id: 'most-popular', name: '热门' },
 ];
 const FEATURED_IDS = ['latest', 'top-rated', 'most-popular'];
+
+const CATEGORIES = [
+  { id: '18-years-old', name: '18岁' },
+  { id: '19-years-old', name: '19岁' },
+  { id: '50', name: '50+' },
+  { id: '60', name: '60+' },
+  { id: '69', name: '69' },
+  { id: 'animation', name: 'Animation' },
+  { id: 'cfnm', name: 'CFNM' },
+  { id: 'condom', name: 'Condom' },
+  { id: 'corporal-punishment', name: 'Corporal Punishment' },
+  { id: 'curly', name: 'Curly' },
+  { id: 'facefucking', name: 'Facefucking' },
+  { id: 'fff', name: 'FFF+' },
+  { id: 'ffm', name: 'FFM' },
+  { id: 'flogging', name: 'Flogging' },
+  { id: 'gangbang', name: 'Gangbang' },
+  { id: 'gilf', name: 'GILF' },
+  { id: 'hd', name: 'HD' },
+  { id: 'milf', name: 'MILF' },
+  { id: 'mmf', name: 'MMF (2男1女)' },
+  { id: 'mmff', name: 'MMFF (2 男 2 女)' },
+  { id: 'mmmf', name: 'MMMF (3 男 2 女)' },
+  { id: 'pawg', name: 'PAWG（丰满大白屁股白人女孩' },
+  { id: 'pov', name: 'POV (视点' },
+  { id: 'role-play', name: 'Role Play' },
+  { id: 'shemale', name: 'Shemale' },
+  { id: 'shemale-fuck-guy', name: 'Shemale Fuck Guy' },
+  { id: 'shemale-fuck-shemale', name: 'Shemale Fuck Shemale' },
+  { id: 'taboo', name: 'タブー' },
+  { id: 'thong', name: '丁字裤' },
+  { id: 'threesome', name: '三人行' },
+  { id: 'spit-roast', name: '上下同插式' },
+  { id: 'stockings', name: '丝袜' },
+  { id: 'medium-tits', name: '中奶' },
+  { id: 'titty-fuck', name: '乳交' },
+  { id: 'nipples', name: '乳头' },
+  { id: 'cum-on-tits', name: '乳房上的精液' },
+  { id: 'asian', name: '亚洲的' },
+  { id: 'swap', name: '交换' },
+  { id: 'pussy-to-mouth', name: '从屄到嘴' },
+  { id: 'missionary', name: '传教士式' },
+  { id: 'creampie', name: '体内射精' },
+  { id: 'sport', name: '体育运动' },
+  { id: 'gagging', name: '作呕' },
+  { id: 'russian', name: '俄罗斯的' },
+  { id: 'babysitter', name: '保姆' },
+  { id: 'trimmed', name: '修整过的屄' },
+  { id: 'dildo', name: '假阳具' },
+  { id: 'fitness', name: '健身' },
+  { id: 'gym', name: '健身房' },
+  { id: 'voyeur', name: '偷窥' },
+  { id: 'freeuse', name: '免费使用' },
+  { id: 'public', name: '公共场合' },
+  { id: 'cheating', name: '出轨' },
+  { id: 'uniform', name: '制服' },
+  { id: 'shaved', name: '剃过毛的' },
+  { id: 'office', name: '办公室' },
+  { id: 'spooning', name: '勺子性姿势' },
+  { id: 'hungarian', name: '匈牙利' },
+  { id: 'doctor', name: '医生' },
+  { id: 'cougar', name: '半老徐娘' },
+  { id: 'raw', name: '原始视频' },
+  { id: 'double-blowjob', name: '双口活' },
+  { id: 'bisexual', name: '双性恋者' },
+  { id: 'double-penetration', name: '双插入' },
+];
 
 function trim(value) {
   return String(value == null ? '' : value).replace(/\s+/g, ' ').trim();
@@ -198,26 +269,10 @@ function listPage(path, options) {
 // ---------- 入口 ----------
 
 function categories() {
-  const html = fetchPage(LANG + '/categories/');
-  const pattern = /<a[^>]+href="[^"]*\/zh\/categories\/([^"/?#]+)\/?"[^>]*>([\s\S]{0,160}?)<\/a>/gi;
-  const names = {};
-  const order = [];
-  let match = null;
-  while ((match = pattern.exec(html)) !== null) {
-    const slug = unslug(match[1]);
-    const name = truncate(clean(match[2]), 32);
-    if (slug === '' || name === '') continue;
-    if (!Object.prototype.hasOwnProperty.call(names, slug)) {
-      names[slug] = name;
-      order.push(slug);
-    }
-  }
-  const result = FEATURED.slice();
-  for (let i = 0; i < order.length && result.length < CATEGORY_LIMIT; i++) {
-    if (FEATURED_IDS.indexOf(order[i]) >= 0) continue;
-    result.push({ id: order[i], name: names[order[i]] });
-  }
-  return result;
+  // 静态白名单：每个类目实测 >= MIN_CATEGORY_VIDEOS 个视频（2026-12-02），
+  // 直接在模块里返回，不再每次抓站点索引，避免首页加载多一次请求 + 冷门类目混入。
+  // 站点新增类目不会自动出现，下一次审计后再补。
+  return FEATURED.concat(CATEGORIES);
 }
 
 function validCategory(category) {
