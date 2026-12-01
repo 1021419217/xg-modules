@@ -263,6 +263,13 @@ function cardImage(card) {
   return fallback;
 }
 
+// 一本道厂牌页里同一部片会被站点列两次：一次用 pondo-092426_001，一次用裸编号
+// 092426_001，封面和时长完全一样。按去掉厂牌前缀后的编号归一化去重，只合并这类
+// 明确重复，其他厂牌/编号不受影响。
+function cardDedupeKey(slug) {
+  return slug.startsWith("pondo-") ? slug.slice("pondo-".length) : slug;
+}
+
 function parseCards(document) {
   const cards = htmlNodes(document, (node) => node.tag === "div" && htmlClass(node, "thumbnail") && htmlClass(node, "group"));
   const items = [];
@@ -278,7 +285,8 @@ function parseCards(document) {
         break;
       }
     }
-    if (slug === "" || seen.has(slug)) {
+    const dedupeKey = cardDedupeKey(slug);
+    if (slug === "" || seen.has(dedupeKey)) {
       continue;
     }
     const image = cardImage(card);
@@ -296,7 +304,7 @@ function parseCards(document) {
       card,
       (node) => node.tag === "span" && htmlClass(node, "absolute") && htmlClass(node, "bottom-1") && htmlClass(node, "right-1"),
     )[0];
-    seen.add(slug);
+    seen.add(dedupeKey);
     items.push({
       id: host.dramaId(slug),
       source: host.source,
