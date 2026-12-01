@@ -334,16 +334,16 @@
     {
       "id": "jable",
       "name": "Jable",
-      "version": "1.0.9",
+      "version": "1.0.10",
       "description": "Jable - JAV streaming, direct HLS",
       "api": 1,
       "adult": true,
       "repo": "1021419217/xg-modules",
-      "tag": "v1.0.85",
+      "tag": "v1.0.92",
       "path": "modules/jable",
       "sha256": {
-        "manifest.json": "80d9e61c08eb4e87358fd025bd99322a477bff093786b49393dcbb14d7cdc983",
-        "main.js": "b908091c14c08ad9e253032300fb03a945d569faec3e2773ee90736e745a0997"
+        "manifest.json": "bbab86eda4a01c7f1a42f8945e5f9063165b8b822883a14c935258db1a459bae",
+        "main.js": "6f9192d00cca166f78d6bf998dfca975cec6c268a1c35953ab68973ccf7abd0a"
       }
     },
     {
