@@ -1,7 +1,7 @@
 {
   "id": "5lxtv",
   "name": "5L",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "分类视频 · 搜索 · 女优二级页",
   "runtime": "js",
   "api": 1,
@@ -19,5 +19,6 @@
     "www.5lxtv.com"
   ],
   "baseUrl": "https://5lxtv.com",
-  "allowEmptyCatalog": false
+  "allowEmptyCatalog": false,
+  "challengeCredential": true
 }
