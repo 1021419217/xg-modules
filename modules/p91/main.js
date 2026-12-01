@@ -144,6 +144,14 @@ function parseCards(html) {
   for (let i = 1; i < parts.length; i++) {
     const seg = parts[i];
     const key = (seg.match(/viewkey=([0-9a-f]{12,32})/) || [])[1] || '';
+    // 站点 2026-12 起：详情页必须带列表页给出的 c= 校验参数，
+    // 裸 viewkey 会被 Cloudflare 直接 403（实测：裸链接 403 / 带 c= 200）。
+    // 把卡片里的完整链接记下来，点进详情时优先用它。
+    const rawHref = (seg.match(/href="([^"]*view_video\.php[^"]*)"/i) || [])[1] || '';
+    const cardUrl = rawHref.replace(/&amp;/g, '&').replace(/^\/\//, 'https://');
+    if (key && cardUrl) {
+      try { host.cacheSet('page:' + key, cardUrl, 12 * 60 * 60 * 1000); } catch (e) { /* 忽略 */ }
+    }
     const vid = (seg.match(/playvthumb_(\d+)/) || [])[1] || '';
     // 2026-11 站点改版：标题从 <span class="video-title"> 挪到 <i class="vci">，
     // 两个选择器都保留，旧页面回退也能解析。
@@ -217,6 +225,33 @@ function askWebView(pageUrl) {
   try {
     if (typeof host.noteChallenge === 'function') host.noteChallenge(pageUrl);
   } catch (e) { /* 老版本 App 没有这个接口时忽略 */ }
+}
+
+// 详情页地址：优先用列表页里带 c= 校验参数的完整链接（裸 viewkey 会被
+// Cloudflare 403），缓存里没有（从收藏/搜索直接进来）才退回裸链接。
+function detailUrl(key) {
+  try {
+    const cached = String(host.cacheGet('page:' + key) || '');
+    if (cached && cached.indexOf('view_video.php') >= 0) return cached;
+  } catch (e) { /* 忽略 */ }
+  return SITE + '/view_video.php?viewkey=' + key;
+}
+
+// 取详情页 HTML：带 c= 的完整链接优先；拿到空壳/报错就退回裸链接再试一次。
+// 返回真正取到内容的那条 URL，播放时的 Referer 要用同一个（站点校验一致性）。
+function fetchDetailPage(key) {
+  const primary = detailUrl(key);
+  const fallback = SITE + '/view_video.php?viewkey=' + key;
+  const urls = primary === fallback ? [primary] : [primary, fallback];
+  let result = { html: '', url: primary };
+  for (let i = 0; i < urls.length; i++) {
+    try {
+      const html = get(urls[i]);
+      result = { html: html, url: urls[i] };
+      if (html && !isEmptyShell(html)) return result;
+    } catch (e) { /* 换下一条 */ }
+  }
+  return result;
 }
 
 function detailMeta(html) {
@@ -784,8 +819,10 @@ module.exports = {
     const id = String(sourceId || '').match(/[0-9a-f]{12,32}/);
     if (!id) throw new Error('缺少 viewkey');
     const key = id[0];
-    const pageUrl = SITE + '/view_video.php?viewkey=' + key;
-    const html = get('/view_video.php?viewkey=' + key);
+    // 用列表页里带 c= 参数的完整链接（裸 viewkey 会被 Cloudflare 403）。
+    const loaded = fetchDetailPage(key);
+    const html = loaded.html;
+    const pageUrl = loaded.url;
     const meta = detailMeta(html);
     // 只有真的解析不出标题时，才可能是登录限制页或空壳页。正常页面一律放行。
     if (!meta.title) {
@@ -809,7 +846,7 @@ module.exports = {
     // 页面 HTML 里的 strencode2 地址是 fallback（fake()），实测大量视频在 CDN 上残缺：
     // 文件尾部 Range 直接返回 000，播放器读不到索引就黑屏/转圈。
     // /vlk.php 用页面里的 vbG / vbGT 令牌换取一条完整地址（实测尾部 206）。
-    const page = SITE + '/view_video.php?viewkey=' + key;
+    const page = pageUrl;
     try {
       const live = fetchPlayUrl(html, page);
       const page_srcs = decodeSources(html).map(function (u) {
@@ -927,7 +964,8 @@ module.exports = {
     }
     if (!key) throw new Error('无法确定视频 ID');
 
-    const page = SITE + '/view_video.php?viewkey=' + key;
+    // 用列表页里带 c= 参数的完整链接（裸 viewkey 会被 Cloudflare 403）。
+    const page = detailUrl(key);
     const now = Date.now();
 
     // ① 2 分钟内的重复播放：直接复用成品，0 请求
@@ -954,6 +992,7 @@ module.exports = {
         const expires = Number(c.expiresMs || 0);
         const list = (c.urls && c.urls.length) ? c.urls : (c.url ? [c.url] : []);
         if (list.length && (expires === 0 || expires > now + 30000)) {
+          // 这里还在 ③ 之前，只能用上面算出来的 page，不能用后面才定义的 pageUrl。
           const media = mediaWithRoutes(list, page, Number(c.durationMs || 0));
           rememberReady(key, media);
           return media;
@@ -962,7 +1001,9 @@ module.exports = {
     } catch (e) { /* 忽略 */ }
 
     // ③ 兜底：缓存没有或地址过期，现拉一次详情页
-    const html = get('/view_video.php?viewkey=' + key);
+    const loaded = fetchDetailPage(key);
+    const html = loaded.html;
+    const pageUrl = loaded.url;
     const urls = decodeSources(html);
     if (!urls.length) {
       // 先判断是不是登录限制（游客看 7 天内的新视频），再退到通用报错。
@@ -999,7 +1040,7 @@ module.exports = {
     const list = urls.map(function (u) { return u.replace(/^(https?:\/\/[^\/]+)\/\//, '$1/'); });
     const durationMs = parseRuntimeMs(html);
 
-    const live = fetchPlayUrl(html, page);
+    const live = fetchPlayUrl(html, pageUrl);
     const routes = [];
     if (live) routes.push(live);
     for (const u of list) if (routes.indexOf(u) < 0) routes.push(u);

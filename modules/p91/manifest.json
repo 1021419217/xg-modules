@@ -1,8 +1,8 @@
 {
   "id": "p91",
   "name": "91porn",
-  "version": "3.4.15",
-  "description": "91视频：登录态支持。识别「200 但内容被 HTML 注释包住」的软屏蔽空壳页，自动登记给 WebView 重抓（指纹一致才能拿到真页面）；过滤 Free video 模板标题。",
+  "version": "3.4.16",
+  "description": "91视频：详情页改用列表页带 c= 校验参数的完整链接（实测裸 viewkey 会被 Cloudflare 403），取不到内容自动退回裸链接；保留软屏蔽空壳识别与 WebView 重抓兜底。",
   "runtime": "js",
   "api": 1,
   "adult": true,
