@@ -597,8 +597,29 @@ function splitAuthorName(html) {
   return { name: name, uid: href ? href[1] : '' };
 }
 
+// 站点把文本拆进随机命名属性的空元素里，例如：
+//   <span class="u064def" data-684fe="" data-64cdb="登" data-3c25e="录"></span>
+// 显示时由 CSS 的 attr() 拼成「登录」，但在 HTML 文本里一个字都读不到。
+// 这里按属性出现顺序把非空值拼回去，让后续的作者名解析能拿到真实文本。
+// 只处理 class 形如 u+十六进制的空 span，不会碰正常元素。
+function unmaskSplitText(html) {
+  return String(html || '').replace(/<span\b[^>]*class="u[0-9a-f]{4,}"[^>]*>\s*<\/span>/gi, function (tag) {
+    const vals = [];
+    const re = /data-[0-9a-z]+="([^"]*)"/gi;
+    let m;
+    while ((m = re.exec(tag)) !== null) {
+      const value = m[1];
+      if (value && value.replace(/\s/g, '') !== '') vals.push(value);
+    }
+    return vals.join('');
+  });
+}
+
 function authorOf(html, key) {
-  html = decodeEntities(html);
+  // 站点把部分文本拆进随机命名的 data-* 属性（class="u064def" data-64cdb="登"
+  // data-3c25e="录"），元素本身没有文本节点，靠 CSS attr() 拼出来显示。
+  // 先把这些片段按属性出现顺序拼回纯文本，原有解析逻辑就能正常读到名字。
+  html = unmaskSplitText(decodeEntities(html));
   const split = splitAuthorName(html);
   if (split && authorNameOk(split.name)) {
     return {
@@ -949,11 +970,18 @@ module.exports = {
         let items = pack(parseCards(html), url);
         if (!items.length) items = pack(parseLooseCards(html), url);
         if (items.length) {
-          // 作者页每页只有 5~8 条，靠「Videos 9-16 of 67」判断还有没有下一页
-          const range = /Videos\s+\d+-(\d+)\s+of\s+(\d+)/.exec(html);
-          const more = range
-            ? Number(range[1]) < Number(range[2])
-            : items.length >= 5;
+          // 作者页每页只有 5~8 条，靠「Videos 9-16 of 67」判断还有没有下一页。
+          // 解析不到这段文案时，以前用「条数 >= 5」猜成「还有更多」，结果作者
+          // 只有 7 个作品也会提示「继续上滑加载更多」、滑下去却没有东西（用户
+          // 实际遇到的矛盾）。改成看页面里有没有指向下一页的链接：没有就是到底了。
+          const range = /Videos?\s+\d+\s*-\s*(\d+)\s+of\s+(\d+)/i.exec(html) ||
+            /视频\s*\d+\s*-\s*(\d+)\s*\/\s*(\d+)/.exec(html);
+          let more;
+          if (range) {
+            more = Number(range[1]) < Number(range[2]);
+          } else {
+            more = new RegExp('[?&]page=' + (n + 1) + '(?:["\'&#\\s]|$)').test(html);
+          }
           return { items: items, hasMore: more };
         }
       } catch (e) {

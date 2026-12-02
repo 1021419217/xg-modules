@@ -1,8 +1,8 @@
 {
   "id": "p91",
   "name": "91porn",
-  "version": "3.4.17",
-  "description": "91视频：详情页用列表页带 c= 的完整链接（裸 viewkey 会被 CF 403）；标题增加 h4/description 兜底（站点改版后 title 只剩站名、h1 是模板 Free video）。",
+  "version": "3.4.18",
+  "description": "91视频：还原站点拆段混淆的作者名（class=uXXXX + data-* 片段）；作者页「还有没有更多」改用分页文案/下一页链接判断，修掉只有 7 个作品却提示继续加载的问题。",
   "runtime": "js",
   "api": 1,
   "adult": true,
