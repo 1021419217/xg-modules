@@ -298,6 +298,20 @@ function detailMeta(html) {
   return { title: title, poster: poster ? poster[1] : '', duration: dur ? clean(dur[1]) : '' };
 }
 
+// cookie 里有哪些名字（只输出名字，不输出值，避免泄露登录凭据）。
+// 用来判断「登录态到底有没有存下来」：正常登录后应该有 PHPSESSID 之类的会话 cookie。
+function cookieNames() {
+  const raw = cookieOf();
+  if (!raw) return '(空)';
+  const names = [];
+  const parts = raw.split(';');
+  for (let i = 0; i < parts.length; i++) {
+    const name = String(parts[i]).split('=')[0].trim();
+    if (name && names.indexOf(name) < 0) names.push(name);
+  }
+  return names.length ? names.join(',') : '(空)';
+}
+
 // 只在「解析失败 / 没播放地址」时输出，用来一次性看清页面到底是什么：
 // 长度、title / og:title / h1 各自解析到什么、有没有限制语、有几条源、
 // 有没有 vbG 令牌（/vlk.php 换地址要用），以及正文前 120 字。
@@ -309,12 +323,16 @@ function describePage(html) {
     return m ? clean(m[1]).replace(/\s+/g, ' ').slice(0, 48) : '';
   };
   const plain = clean(text).replace(/\s+/g, ' ').slice(0, 120);
-  // 登录态特征：登录后页面会出现「退出 / Logout」链接并显示用户名；
-  // 游客只有「登录 / 注册」。这比「有没有带 cookie」更能说明站点到底认不认。
+  // 登录态判断：未登录的页面会同时出现「登录」链接，已登录只有「退出」。
+  // 单看「退出」不可靠——页面模板可能静态就带着它，所以要求两者互斥才算已登录。
   const body = clean(text).replace(/\s+/g, ' ');
   const welcomeName = (body.match(/欢迎[,，:：]?\s*([^\s<]{0,20})/) || [])[1] || '';
   const hasLogout = /退出|登出|logout|log\s*out|sign\s*out/i.test(text);
-  const loggedIn = hasLogout || (welcomeName !== '' && !/^游客|^遊客|^guest/i.test(welcomeName));
+  const hasLoginLink = /href="[^"]*login\.php[^"]*"[^>]*>\s*(?:登录|登錄|login)/i.test(text) ||
+    /(?:href="[^"]*login\.php[^"]*"[^>]*>\s*了?\s*登录)/i.test(text);
+  const cleanWelcome = welcomeName.replace(/^[-–—>=\s]+/, '').trim();
+  const realUser = cleanWelcome !== '' && !/^(游客|遊客|guest|登录|登錄|注册|註冊)/i.test(cleanWelcome);
+  const loggedIn = realUser || (hasLogout && !hasLoginLink);
   return 'len=' + text.length +
     ' title=' + JSON.stringify(pick(/<title[^>]*>([\s\S]*?)<\/title>/)) +
     ' og=' + JSON.stringify(pick(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']*)["']/i)) +
@@ -323,8 +341,10 @@ function describePage(html) {
     ' 源数=' + decodeSources(text).length +
     ' vbG=' + (text.indexOf('vbG') >= 0 ? '有' : '无') +
     ' 登录态=' + (loggedIn ? '已登录' : '未登录') +
-    ' 欢迎名=' + JSON.stringify(welcomeName.slice(0, 16)) +
+    ' 欢迎名=' + JSON.stringify(cleanWelcome.slice(0, 16)) +
     ' 退出链接=' + (hasLogout ? '有' : '无') +
+    ' 登录链接=' + (hasLoginLink ? '有' : '无') +
+    ' cookie名=' + cookieNames() +
     ' 注释块=' + (text.split('<!--').length - 1) +
     ' 正文=' + JSON.stringify(plain);
 }
@@ -881,7 +901,11 @@ module.exports = {
       } catch (e) { /* 忽略 */ }
     }
     try {
-      host.log('91porn detail 完成，title=' + String(meta.title || '').slice(0, 16) + '，带 cookie：' + (cookieOf() ? '是' : '否'));
+      // 每次都打，不用等出错：title + 有没有 cookie + cookie 名字（不含值）。
+      // 如果这里看不到 PHPSESSID 之类的会话 cookie，说明登录态根本没存下来，
+      // 站点就会按游客处理（作者名不显示、新视频不给播）。
+      host.log('91porn detail 完成，title=' + String(meta.title || '').slice(0, 16) +
+        '，带 cookie：' + (cookieOf() ? '是' : '否') + '（' + cookieNames() + '）');
     } catch (e) { /* 忽略 */ }
 
     // 播放地址必须走 /vlk.php。
