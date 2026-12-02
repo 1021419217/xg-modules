@@ -107,23 +107,36 @@ function get(path) {
   // 登录后带上会话 cookie，游客为空则不带（站点按游客处理，只给 7 天前的）。
   const cookie = cookieOf();
   if (cookie) headers['Cookie'] = cookie;
-  const res = host.fetch({
-    method: 'GET',
-    url: url,
-    timeoutMs: 20000,
-    headers: headers
-  });
-  if (res.status < 200 || res.status >= 300) {
-    // 403/429/503 基本都是 Cloudflare 挑战。文案必须带「人机验证」，
-    // 否则 App 只显示一条普通错误、不给「去验证」入口，用户只能干看着。
-    if (res.status === 403 || res.status === 429 || res.status === 503) {
-      throw new Error(
-        '91porn 返回 HTTP ' + res.status + '，需要人机验证：请点「去验证」在应用内通过后重试（已带 cookie：' + (cookieOf() ? '是' : '否') + '）'
-      );
+  // 站点/宿主偶发返回 200 但正文为空（实测 08:50:58~08:51:04 连着 6 秒 len=0，
+  // 过几秒自己恢复）。原来一次空响应就返回 ''，上层据此报「视频已下架」，
+  // 实际只是瞬时抖动。空正文最多重试 2 次；403/429/503 是真挑战，不重试，
+  // 否则只会白等几秒、最后还是要用户去验证。
+  let body = '';
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    if (attempt > 1) {
+      try { host.log('91porn 空响应重试 ' + (attempt - 1) + '/2：' + path); } catch (e) { /* 忽略 */ }
+      host.sleep(300 * (attempt - 1));
     }
-    throw new Error('91porn 返回 HTTP ' + res.status + '（' + path + '）');
+    const res = host.fetch({
+      method: 'GET',
+      url: url,
+      timeoutMs: 20000,
+      headers: headers
+    });
+    if (res.status < 200 || res.status >= 300) {
+      // 403/429/503 基本都是 Cloudflare 挑战。文案必须带「人机验证」，
+      // 否则 App 只显示一条普通错误、不给「去验证」入口，用户只能干看着。
+      if (res.status === 403 || res.status === 429 || res.status === 503) {
+        throw new Error(
+          '91porn 返回 HTTP ' + res.status + '，需要人机验证：请点「去验证」在应用内通过后重试（已带 cookie：' + (cookieOf() ? '是' : '否') + '）'
+        );
+      }
+      throw new Error('91porn 返回 HTTP ' + res.status + '（' + path + '）');
+    }
+    body = res.body || '';
+    if (body.length > 0) return body;
   }
-  return res.body || '';
+  return body;
 }
 
 // 列表页每张卡是一个 <a href="...viewkey=KEY..."> 块，里面依次是
