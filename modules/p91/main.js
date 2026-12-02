@@ -272,6 +272,27 @@ function detailMeta(html) {
   }
   // "Free video" 是站点模板标题，等于没解析到。
   if (GENERIC_TITLES.indexOf(title.replace(/\s+/g, ' ').toLowerCase()) >= 0) title = '';
+  // 站点改版后 <title> 只剩 "91porn"、h1 是模板的 "Free video"，两者都被过滤掉，
+  // 真实标题改在别处。按可靠性依次尝试；全都拿不到就保持空——detail() 会删掉
+  // title 字段，让 App 继续用列表页那个正确的标题，不会显示 viewkey。
+  if (!title) {
+    const candidates = [
+      /<h4[^>]*>([\s\S]{2,300}?)<\/h4>/i,
+      /class="[^"]*(?:video-title|viewvideo-title|video_title)[^"]*"[^>]*>([\s\S]{2,300}?)<\//i,
+      /<meta[^>]+name=["']description["'][^>]+content=["']([^"']{2,300})["']/i,
+      /<meta[^>]+content=["']([^"']{2,300})["'][^>]+name=["']description["']/i,
+    ];
+    for (let i = 0; i < candidates.length; i++) {
+      const m = html.match(candidates[i]);
+      if (!m) continue;
+      let text = clean(m[1]).replace(/\s*[-|–]\s*91porn.*$/i, '').replace(/\s+/g, ' ').trim();
+      if (text.length < 4 || text.length > 120) continue;
+      const lower = text.toLowerCase();
+      if (SITE_TITLES.indexOf(lower) >= 0 || GENERIC_TITLES.indexOf(lower) >= 0) continue;
+      title = text;
+      break;
+    }
+  }
   const poster = html.match(/<video[^>]*poster="([^"]+)"/);
   const dur = html.match(/<span class="duration">([^<]+)<\/span>/);
   return { title: title, poster: poster ? poster[1] : '', duration: dur ? clean(dur[1]) : '' };
