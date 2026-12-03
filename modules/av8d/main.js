@@ -6,6 +6,10 @@ const SITE = 'https://av8d.vip';
 const UA =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
 const PAGE_TTL = 10 * 60 * 1000;
+// 解析出来的 720p/480p 子 playlist 地址不带 token、不依赖 master，
+// 实测 30 分钟仍有效。缓存它可让重复点播跳过「抓详情页 + 预拉 master」
+// 两步（其中预拉 master 走第三方 CDN，TLS 握手 0.6~1.7 秒，是转圈主因）。
+const LEVEL_TTL = 30 * 60 * 1000;
 
 const CATEGORIES = [
   { id: 'latest', name: '最新', path: '/' },
@@ -313,6 +317,31 @@ function playlistLevels(master, referer) {
 function resolveMedia(task) {
   const code = sourceIdOf(task);
   if (code === '') throw new Error('AV8D 缺少影片編號');
+  const referer = SITE + '/videos/' + encodeURIComponent(code);
+  const credentials = { origin: SITE, referer: referer, userAgent: UA };
+
+  // 命中档位缓存：直接返回已解析好的 720p/480p 地址，零网络请求。
+  // 子地址在第三方 CDN 且不带 token，缓存命中即可秒开。
+  try {
+    const cached = JSON.parse(host.cacheGet('levels:' + code) || '[]');
+    if (Array.isArray(cached) && cached.length > 0 && cached[0].url) {
+      const variants = cached.map(function (lv) {
+        return { url: lv.url, referer: referer, quality: lv.quality, credentials: credentials };
+      });
+      const hitMedia = {
+        url: cached[0].url,
+        referer: referer,
+        quality: cached[0].quality,
+        credentials: credentials,
+        variants: variants,
+      };
+      try {
+        return host.prepareWebMedia(hitMedia, 'AV8D');
+      } catch (_) {
+        return hitMedia;
+      }
+    }
+  } catch (_) {}
 
   // 详情页里的 m3u8 地址带有时效 token。此前优先读 10 分钟缓存，
   // token 过期后会拿到 404 text/html，播放器报 Failed to open。
@@ -335,8 +364,6 @@ function resolveMedia(task) {
   }
 
   const url = playUrl(html);
-  const referer = SITE + '/videos/' + encodeURIComponent(code);
-  const credentials = { origin: SITE, referer: referer, userAgent: UA };
 
   // 解析 master 的档位，默认播 720p（分片小、秒开），不暴露 1080p。
   let levels = [];
@@ -346,6 +373,13 @@ function resolveMedia(task) {
     levels = [];
   }
   if (levels.length > 0) {
+    // 缓存档位，下次点播直接命中、跳过第三方 CDN 的预拉握手。
+    try {
+      const slim = levels.map(function (lv) {
+        return { url: lv.url, quality: lv.quality };
+      });
+      host.cacheSet('levels:' + code, JSON.stringify(slim), LEVEL_TTL);
+    } catch (_) {}
     const variants = levels.map(function (level) {
       return { url: level.url, referer: referer, quality: level.quality, credentials: credentials };
     });
