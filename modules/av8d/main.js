@@ -266,6 +266,50 @@ function playUrlSafe(html) {
   }
 }
 
+// 预拉 master playlist，解析各清晰度档位。
+// av8d 的 1080p 分片高达 9~18MB / 单片 16.68 秒，手机网络下首个分片
+// 下载常超 8 秒，会被 App 误判为 position_stalled 而停止播放；
+// 720p 分片只有 ~0.86MB / 10 秒，480p 更小，秒开不卡。
+// 因此这里只保留 <=720p 的档位，默认 720p。
+function playlistLevels(master, referer) {
+  let playlist = '';
+  let base = master;
+  try {
+    const result = host.fetchPlaylist({ url: master, referer: referer });
+    if (result) {
+      playlist = result.playlist ? String(result.playlist) : '';
+      if (result.url) base = String(result.url);
+    }
+  } catch (_) {
+    playlist = '';
+  }
+  if (playlist.indexOf('#EXTM3U') < 0) return [];
+  const levels = [];
+  let quality = 0;
+  for (const raw of playlist.replace(/\r/g, '').split('\n')) {
+    const line = raw.trim();
+    if (line.indexOf('#EXT-X-STREAM-INF:') === 0) {
+      const resolution = line.match(/RESOLUTION=\d+x(\d+)/);
+      quality = resolution ? Number(resolution[1]) : 0;
+      continue;
+    }
+    if (line === '' || line.charAt(0) === '#') continue;
+    let url = '';
+    try {
+      url = host.resolveUrl(base, line);
+    } catch (_) {
+      url = '';
+    }
+    // 只保留 720p 及以下，剔除会卡死的 1080p
+    if (url !== '' && quality > 0 && quality <= 720) {
+      levels.push({ url: url, quality: quality });
+    }
+    quality = 0;
+  }
+  levels.sort((a, b) => b.quality - a.quality);
+  return levels;
+}
+
 function resolveMedia(task) {
   const code = sourceIdOf(task);
   if (code === '') throw new Error('AV8D 缺少影片編號');
@@ -293,6 +337,34 @@ function resolveMedia(task) {
   const url = playUrl(html);
   const referer = SITE + '/videos/' + encodeURIComponent(code);
   const credentials = { origin: SITE, referer: referer, userAgent: UA };
+
+  // 解析 master 的档位，默认播 720p（分片小、秒开），不暴露 1080p。
+  let levels = [];
+  try {
+    levels = playlistLevels(url, referer);
+  } catch (_) {
+    levels = [];
+  }
+  if (levels.length > 0) {
+    const variants = levels.map(function (level) {
+      return { url: level.url, referer: referer, quality: level.quality, credentials: credentials };
+    });
+    const media = {
+      url: levels[0].url,
+      referer: referer,
+      quality: levels[0].quality,
+      credentials: credentials,
+      variants: variants,
+    };
+    try {
+      return host.prepareWebMedia(media, 'AV8D');
+    } catch (_) {
+      return media;
+    }
+  }
+
+  // 拉不到档位时退回 master 地址（交给 App/播放器自己选），
+  // 至少不会因为解析失败而播不了。
   try {
     return host.prepareWebMedia(
       { url: url, referer: referer, quality: 1080, credentials: credentials },

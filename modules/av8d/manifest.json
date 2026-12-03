@@ -1,8 +1,8 @@
 {
   "id": "av8d",
   "name": "AV8D",
-  "version": "1.0.7",
-  "description": "AV8D - 免費高畫質AV線上看（有碼/無碼/素人/FC2）。1.0.7：修复播放偶发 Failed to open——m3u8 地址带时效 token，此前点播放优先读 10 分钟缓存的旧地址，token 过期后返回 404 text/html；现改为播放时强制重新抓详情页拿新 token，仅网络失败才回退缓存。1.0.6：修复搜索对接 /search?s=；1.0.4：「最新」不再无限加载重复内容。",
+  "version": "1.0.8",
+  "description": "AV8D - 免費高畫質AV線上看（有碼/無碼/素人/FC2）。1.0.8：修复大分片导致的 position_stalled——1080p 分片 9~18MB/16.68秒，手机下载超 8 秒被误判卡死；现预拉 master 只保留 <=720p 档位（720p 分片仅 0.86MB/10秒），默认 720p 秒开。1.0.7：播放时强制重抓详情页拿新 token，避免缓存 token 过期返回 404。1.0.6：修复搜索对接 /search?s=。",
   "runtime": "js",
   "api": 1,
   "adult": true,
