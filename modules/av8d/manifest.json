@@ -1,8 +1,8 @@
 {
   "id": "av8d",
   "name": "AV8D",
-  "version": "1.0.6",
-  "description": "AV8D - 免費高畫質AV線上看（有碼/無碼/素人/FC2）。1.0.6：修复搜索——此前 search() 是空实现永远返回空，现对接站点 /search?s={关键词}&page={n}，卡片与分页复用列表解析器，并声明 search 能力；顺带把列表项时长从 desc 改到 durationText（符合字段铁律）。1.0.4：「最新」不再无限加载重复内容。",
+  "version": "1.0.7",
+  "description": "AV8D - 免費高畫質AV線上看（有碼/無碼/素人/FC2）。1.0.7：修复播放偶发 Failed to open——m3u8 地址带时效 token，此前点播放优先读 10 分钟缓存的旧地址，token 过期后返回 404 text/html；现改为播放时强制重新抓详情页拿新 token，仅网络失败才回退缓存。1.0.6：修复搜索对接 /search?s=；1.0.4：「最新」不再无限加载重复内容。",
   "runtime": "js",
   "api": 1,
   "adult": true,

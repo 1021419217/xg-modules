@@ -255,18 +255,38 @@ function playUrl(html) {
   return address;
 }
 
+// 判断一段详情页 HTML 是否含有可用播放地址（不抛错）
+function playUrlSafe(html) {
+  try {
+    const meta = videoObject(html);
+    const address = meta && meta.contentUrl ? String(meta.contentUrl) : '';
+    return address.indexOf('http') === 0;
+  } catch (_) {
+    return false;
+  }
+}
+
 function resolveMedia(task) {
   const code = sourceIdOf(task);
   if (code === '') throw new Error('AV8D 缺少影片編號');
 
+  // 详情页里的 m3u8 地址带有时效 token。此前优先读 10 分钟缓存，
+  // token 过期后会拿到 404 text/html，播放器报 Failed to open。
+  // 因此点播放时强制重新抓详情页拿新 token；只有网络失败才回退缓存。
   let html = '';
+  let fetched = false;
   try {
-    html = host.cacheGet('page:' + code) || '';
-  } catch (_) {}
-  if (html === '') {
     html = get('/videos/' + encodeURIComponent(code)).text;
+    if (html && playUrlSafe(html)) {
+      fetched = true;
+      try {
+        host.cacheSet('page:' + code, html, PAGE_TTL);
+      } catch (_) {}
+    }
+  } catch (_) {}
+  if (!fetched) {
     try {
-      host.cacheSet('page:' + code, html, PAGE_TTL);
+      html = host.cacheGet('page:' + code) || '';
     } catch (_) {}
   }
 
