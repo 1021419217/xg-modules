@@ -19,16 +19,16 @@
     {
       "id": "5lxtv",
       "name": "5L",
-      "version": "1.0.3",
+      "version": "1.0.4",
       "description": "分类视频 · 搜索 · 女优二级页",
       "api": 1,
       "adult": true,
       "repo": "1021419217/xg-modules",
-      "tag": "v1.0.87",
+      "tag": "v1.0.102",
       "path": "modules/5lxtv",
       "sha256": {
-        "manifest.json": "ed97cebf5fcf06dd8147127653fae9b2404cba1f405b356af30d125af2ff57ad",
-        "main.js": "e8ed7563a0de480f8322237029fa7de24daf3067a2473c29f23ddfd78655bf38"
+        "manifest.json": "682917b85f83bd5be0113385d788930226dc2321fe089928e65bb5f37c6aa631",
+        "main.js": "c17abfd520b9a68747836367d8db9b6e15eb979e4d418257fc02200c03e2f67c"
       }
     },
     {
