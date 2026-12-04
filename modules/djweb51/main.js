@@ -235,6 +235,20 @@ function initialData(html) {
   try { return JSON.parse(m[1]); } catch (e) { return null; }
 }
 
+// 51原创 / AI换脸 / AI魔改 这几类详情页没有 tracking / trackingEpisodes，
+// 集数只写在 <body data-history="{...}"> 的 JSON 里（HTML 实体编码）：
+//   "episode":"更新至3集","total":"3"
+// 不读这里会误判「暂无可播放分集」。
+function historyData(html) {
+  var m = String(html || '').match(/data-history="([\s\S]*?)"/);
+  if (!m) return {};
+  var raw = String(m[1])
+    .replace(/&#34;/g, '"').replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'").replace(/&apos;/g, "'")
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  try { return JSON.parse(raw) || {}; } catch (e) { return {}; }
+}
+
 // JSON-LD 里的 VideoObject（时长、上传时间、题材）
 function videoObject(html) {
   var blocks = String(html || '').match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g) || [];
@@ -323,12 +337,22 @@ module.exports = {
       }
     }
 
-    // 集数：tracking.total_episode 最权威，回退 trackingEpisodes 的键数
+    // 集数优先级：
+    //   tracking.total_episode（AI成人短剧/漫剧/专题有）
+    //   → body data-history 的 total（51原创/AI换脸/AI魔改只有这个）
+    //   → trackingEpisodes 键数
+    //   → epPlaySrcs 键数（只预置当前集和邻集，不可靠，最后才用）
+    var history = historyData(html);
     var total = parseInt(tracking.total_episode || 0, 10);
+    if (!total) total = parseInt(history.total || 0, 10);
     var episodeMap = data.trackingEpisodes || {};
     var epKeys = Object.keys(episodeMap);
     if (!total || total < epKeys.length) total = epKeys.length;
-    if (!total) throw new Error('51短剧该剧暂无可播放分集');
+    if (!total) {
+      var srcMap = data.epPlaySrcs || {};
+      total = Object.keys(srcMap).length;
+    }
+    if (!total) total = 1;
 
     var durationText = isoDuration(vo.duration || '');
     if (!durationText && data.episodeDurationLabels) {
