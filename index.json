@@ -709,16 +709,16 @@
     {
       "id": "yeshezy1",
       "name": "夜社资源",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "description": "夜社资源（yeshezy1.com）：视频/短剧/日本AV/有声/影视，MacCMS 模板，详情页内联 m3u8 直链，多分集播放。写真/漫画/小说非视频内容不纳入。",
       "api": 1,
       "adult": true,
       "repo": "1021419217/xg-modules",
-      "tag": "v1.0.107",
+      "tag": "v1.0.108",
       "path": "modules/yeshezy1",
       "sha256": {
-        "manifest.json": "7e25d6c4223e10be0051ae059122dfc76b3362be25231c3740a304c1276d59fa",
-        "main.js": "e0511d1381764f5beb726244bcb1dd49e5cf9331eaeab5676f486a524f82cde6"
+        "manifest.json": "bd7564fdfd64500064255f71a2781c468c3180dd5458c080ac1168e7cfad7398",
+        "main.js": "8bba6b1642b3bcff61ef2704fe919d201b704da715af94f555632d7cdef0cf65"
       }
     }
   ]
