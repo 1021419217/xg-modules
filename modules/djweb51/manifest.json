@@ -1,0 +1,23 @@
+{
+  "id": "djweb51",
+  "name": "51短剧",
+  "version": "1.0.0",
+  "description": "51短剧（51djweb.com）：AI成人短剧/51原创/AI漫剧/AI换脸/AI魔改/专题/热播榜，搜索、多分集播放。详情页内联 videoInitialData 提供全部分集，播放走 /api/videos/{id}/play 现取带 auth_key 的 m3u8 直链（AES-128 加密分片由播放器处理）。",
+  "runtime": "js",
+  "api": 1,
+  "adult": true,
+  "hosts": [
+    "51djweb.com",
+    "*.51djweb.com",
+    "hls.ohjzmm.cn",
+    "mts.hhjd.mobi"
+  ],
+  "capabilities": [
+    "search"
+  ],
+  "allowEmptyCatalog": false,
+  "baseUrl": "https://51djweb.com",
+  "aliases": [
+    "51djweb.com"
+  ]
+}
