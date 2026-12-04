@@ -30,7 +30,27 @@ var CATEGORIES = [
   { id: 'ai-huanlian', name: 'AI换脸', path: '/ai-huanlian/' },
   { id: 'ai-mogai', name: 'AI魔改', path: '/ai-mogai/' },
   { id: 'topics', name: '专题', path: '/topics/' },
-  { id: 'hot', name: '热播榜', path: '/ranks/hot/' }
+  { id: 'hot', name: '热播榜', path: '/ranks/hot/' },
+  // 首页「热门标签」18 个（2026-12-05 抓首页 .hg-home-popular-tags 实测）。
+  // 标签页每页 27 条，翻页是 /tag/{slug}/page/{n}/（不是 /tag/{slug}/{n}/，后者 404）。
+  { id: 'tag-doushi', name: '都市', path: '/tag/doushi/', tag: true },
+  { id: 'tag-gufeng', name: '古风', path: '/tag/gufeng/', tag: true },
+  { id: 'tag-qihuan', name: '奇幻', path: '/tag/qihuan/', tag: true },
+  { id: 'tag-xiandai', name: '现代', path: '/tag/xiandai/', tag: true },
+  { id: 'tag-zhichang', name: '职场', path: '/tag/zhichang/', tag: true },
+  { id: 'tag-nixi', name: '逆袭', path: '/tag/nixi/', tag: true },
+  { id: 'tag-xiaoyuan', name: '校园', path: '/tag/xiaoyuan/', tag: true },
+  { id: 'tag-lvmao', name: '绿帽', path: '/tag/lvmao/', tag: true },
+  { id: 'tag-shunv', name: '熟女', path: '/tag/shunv/', tag: true },
+  { id: 'tag-muzi', name: '母子', path: '/tag/muzi/', tag: true },
+  { id: 'tag-luanlun', name: '乱伦', path: '/tag/luanlun/', tag: true },
+  { id: 'tag-xitong', name: '系统', path: '/tag/xitong/', tag: true },
+  { id: 'tag-xianxia', name: '仙侠', path: '/tag/xianxia/', tag: true },
+  { id: 'tag-hougong', name: '后宫', path: '/tag/hougong/', tag: true },
+  { id: 'tag-dananzhu', name: '大男主', path: '/tag/dananzhu/', tag: true },
+  { id: 'tag-xingzhuan', name: '性转', path: '/tag/xingzhuan/', tag: true },
+  { id: 'tag-naodong', name: '脑洞', path: '/tag/naodong/', tag: true },
+  { id: 'tag-yujie', name: '御姐', path: '/tag/yujie/', tag: true }
 ];
 
 function clean(s) {
@@ -128,6 +148,15 @@ function parseCards(html, scoped) {
       src = src.slice(s, next > s ? next : s + 90000);
     }
   }
+  // 标签页：真实列表在 <div class="hg-card-grid is-active">，
+  // 页面侧栏/推荐位也有 hg-drama-card，只取这个 grid 到 </section> 之间。
+  if (scoped === 'tag') {
+    var g = src.indexOf('class="hg-card-grid');
+    if (g >= 0) {
+      var end = src.indexOf('</section>', g);
+      src = src.slice(g, end > g ? end : g + 90000);
+    }
+  }
   var out = [];
   var seen = {};
   var parts = src.split(/<div class="hg-drama-card"[^>]*>/);
@@ -214,11 +243,17 @@ function toDrama(item) {
   return d;
 }
 
+function categoryMeta(category) {
+  return CATEGORIES.filter(function (c) { return c.id === String(category || 'ai-duanju'); })[0] || CATEGORIES[0];
+}
+
 function listPath(category, page) {
   var p = Number(page || 1) < 1 ? 1 : Number(page || 1);
-  var meta = CATEGORIES.filter(function (c) { return c.id === String(category || 'ai-duanju'); })[0] || CATEGORIES[0];
+  var meta = categoryMeta(category);
   var base = meta.path;
   if (p <= 1) return base;
+  // 标签页翻页是 /tag/{slug}/page/{n}/；分类是 /ai-duanju/{n}/
+  if (meta.tag) return base + 'page/' + p + '/';
   return base + p + '/';
 }
 
@@ -290,7 +325,8 @@ module.exports = {
   catalogPage: function (page, category) {
     var cat = !category || category === 'new' ? 'ai-duanju' : String(category);
     if (!this.validCategory(cat)) throw new Error('没有分类 ' + cat);
-    var raw = parseCards(get(listPath(cat, page)), 'category');
+    var meta = categoryMeta(cat);
+    var raw = parseCards(get(listPath(cat, page)), meta.tag ? 'tag' : 'category');
     return { items: raw.map(toDrama), hasMore: raw.length >= PAGE_SIZE };
   },
 
