@@ -679,16 +679,16 @@
     {
       "id": "yeguo",
       "name": "野果",
-      "version": "1.0.3",
+      "version": "1.0.4",
       "description": "分类短剧 · 在线搜索",
       "api": 1,
       "adult": true,
       "repo": "1021419217/xg-modules",
-      "tag": "v1.0.112",
+      "tag": "v1.0.113",
       "path": "modules/yeguo",
       "sha256": {
-        "manifest.json": "5c53cc1507592bce405ee6c0cfd2276d973accf0ba34b8090d3ce222d7d992fb",
-        "main.js": "bd401b23eddf1c8c1b9c6ba491dbf19e0bb72d770aa48cae0d542b8854d64f86"
+        "manifest.json": "dd87d4fbbe29cbb8ccb1cab9ee8643d25839bfd4c9cd2fd6570957801dfa05d8",
+        "main.js": "dbf8142f69ac8623d1457879fb8286b0600ffe94d96430e310d4c177d793a69b"
       }
     },
     {
