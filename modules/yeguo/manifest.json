@@ -1,8 +1,8 @@
 {
   "id": "yeguo",
   "name": "野果",
-  "version": "1.0.3",
-  "description": "分类短剧 · 在线搜索（1.0.3：站点换线路到 mwfygywc.cc / ztjhlfwt.cc，补齐域名白名单，修复「模块清单未声明访问 analyze.*」）",
+  "version": "1.0.4",
+  "description": "分类短剧 · 在线搜索（1.0.4：列表卡片补集数——列表接口不回 episode_count，按详情逐条回填并缓存 12 小时，连续失败熔断）",
   "runtime": "js",
   "api": 1,
   "adult": true,
