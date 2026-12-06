@@ -405,6 +405,9 @@ module.exports = {
     categories: function () {
         var list = [];
         for (var i = 0; i < CATEGORIES.length; i++) {
+            // 'all' 只作为内部兜底（App 顶部自带的「全部」传空 category 时用），
+            // 不再暴露给分类栏，否则会和 App 自带的「全部」重复显示两个。
+            if (CATEGORIES[i].id === 'all') continue;
             list.push({ id: CATEGORIES[i].id, name: CATEGORIES[i].name });
         }
         return list;
