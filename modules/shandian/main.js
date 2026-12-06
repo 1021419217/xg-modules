@@ -35,9 +35,6 @@ var CATEGORIES = [
     { id: 'jilu',       name: '纪录片',      sid: '20' },
     { id: 'haiwai',     name: '海外剧',      sid: '23' },
     { id: 'daluzy',     name: '大陆综艺',    sid: '25' },
-    { id: 'yanchang',   name: '演唱会',      sid: '47' },
-    { id: 'duanju',     name: '爽文短剧',    sid: '54' },
-    { id: 'lunli',      name: '伦理',        sid: '55' },
     { id: 'gtsanji',    name: '港台三级',    sid: '56' },
     { id: 'hglunli',    name: '韩国伦理',    sid: '57' },
     { id: 'xflunli',    name: '西方伦理',    sid: '58' },
@@ -50,9 +47,7 @@ var CATEGORIES = [
     { id: 'naodong',    name: '脑洞悬疑',    sid: '68' },
     { id: 'xiandai',    name: '现代都市',    sid: '69' },
     { id: 'shaoshi',    name: '邵氏电影',    sid: '70' },
-    { id: 'netflixmv',  name: 'Netflix电影', sid: '71' },
-    { id: 'netflixtv',  name: 'Netflix自制剧', sid: '72' },
-    { id: 'cabian',     name: '擦边短剧',    sid: '74' }
+    { id: 'netflixtv',  name: 'Netflix自制剧', sid: '72' }
 ];
 
 function textOf(value) {
@@ -390,8 +385,9 @@ module.exports = {
             // 不再暴露给分类栏，否则会和 App 自带的「全部」重复显示两个。
             if (CATEGORIES[i].id === 'all') continue;
             // tag: 开关：App 见到 tag: 分类就不再从本地剧库追加旧分类（黄桃同款机制）。
-            // 只对「擦边短剧」这一个 id 加前缀，CATEGORIES 内部 id 不变，分类功能不受影响。
-            var outId = CATEGORIES[i].id === 'cabian' ? 'tag:cabian' : CATEGORIES[i].id;
+            // 只对「写真热舞」这一个 id 加前缀，CATEGORIES 内部 id 不变，分类功能不受影响。
+            // 1.0.5 起开关从已删除的「擦边短剧」迁到「写真热舞」。
+            var outId = CATEGORIES[i].id === 'xiezhen' ? 'tag:xiezhen' : CATEGORIES[i].id;
             list.push({ id: outId, name: CATEGORIES[i].name });
         }
         return list;
