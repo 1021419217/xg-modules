@@ -195,6 +195,101 @@ function itemOf(raw, idSuffix) {
     return item;
 }
 
+/* ---------- 「全部」：只出保留分类的片 ---------- */
+/*
+ * App 自带的「全部」传空 category，categoryOf 落到 CATEGORIES[0]（sid 为空）。
+ * 站点全站最新里混着已被删掉的分类（恐怖片/篮球/动漫…），所以按保留分类的
+ * type_id 过滤后再吐给 App，删掉的分类的片不再出现在「全部」里。
+ *
+ * 分页换算：逻辑页 N 需要累计 N*20 条过滤后的数据。实测命中率约 48%，
+ * 一页通常要拉 2 个原始页。为免翻页越翻越慢，用 host 缓存保存
+ * 「已扫描到第几原始页 + 尚未消费的条目」，顺序翻页时只补拉缺的那几页。
+ */
+var ALL_CACHE_KEY = 'sd:all:v1';
+var ALL_CACHE_TTL = 600000;
+var ALL_MAX_FETCH = 12;
+
+function keepSids() {
+    var set = {};
+    for (var i = 0; i < CATEGORIES.length; i++) {
+        if (CATEGORIES[i].sid) set[CATEGORIES[i].sid] = 1;
+    }
+    return set;
+}
+
+function readAllState() {
+    var raw = '';
+    try { raw = host.cacheGet(ALL_CACHE_KEY) || ''; } catch (e) { raw = ''; }
+    if (raw) {
+        try {
+            var st = JSON.parse(raw);
+            if (st && typeof st.base === 'number' && typeof st.scanned === 'number' && st.pool instanceof Array) {
+                if (typeof st.pagecount !== 'number') st.pagecount = 0;
+                return st;
+            }
+        } catch (e) { /* 缓存坏了就重建 */ }
+    }
+    return { base: 0, scanned: 0, pagecount: 0, pool: [] };
+}
+
+function writeAllState(state) {
+    try { host.cacheSet(ALL_CACHE_KEY, JSON.stringify(state), ALL_CACHE_TTL); } catch (e) { /* 写缓存失败不影响出数据 */ }
+}
+
+function catalogAllPage(page) {
+    var start = (page - 1) * PAGE_SIZE;
+    var end = page * PAGE_SIZE;
+    var state = readAllState();
+    /* 跳页（下拉刷新回第 1 页、或直接跳页）时缓存对不上，从头重建 */
+    if (start !== state.base) state = { base: 0, scanned: 0, pagecount: 0, pool: [] };
+
+    var keep = keepSids();
+    var pagecount = intOf(state.pagecount);
+    var guard = 0;
+    while (state.base + state.pool.length < end && guard < ALL_MAX_FETCH) {
+        var next = state.scanned + 1;
+        if (pagecount > 0 && next > pagecount) break;
+        var result = fetchJson(listUrl(next, ''));
+        if (!result.ok || !result.data) break;
+        var list = result.data.list || [];
+        pagecount = intOf(result.data.pagecount);
+        state.pagecount = pagecount;
+        if (!list.length) {
+            state.pagecount = next - 1;
+            pagecount = next - 1;
+            break;
+        }
+        state.scanned = next;
+        for (var i = 0; i < list.length; i++) {
+            var raw = list[i];
+            if (!raw) continue;
+            if (!keep[textOf(raw.type_id)]) continue;
+            state.pool.push(itemOf(raw, ''));
+        }
+        guard++;
+        if (pagecount > 0 && next >= pagecount) break;
+    }
+
+    var offset = start - state.base;
+    var items = state.pool.slice(offset, offset + PAGE_SIZE);
+    var total = state.base + state.pool.length;
+    var exhausted = pagecount > 0 ? state.scanned >= pagecount : total <= end;
+    var hasMore = total > end || !exhausted;
+
+    /* 丢弃已消费的条目，避免缓存越滚越大 */
+    if (items.length === PAGE_SIZE) {
+        state.base += PAGE_SIZE;
+        state.pool = state.pool.slice(PAGE_SIZE);
+    }
+    writeAllState(state);
+
+    if (!items.length) {
+        if (page > 1 || exhausted) return { items: [], hasMore: false };
+        throw new Error('闪电该分类暂时没有内容');
+    }
+    return { items: items, hasMore: hasMore };
+}
+
 function pageOf(payload, page) {
     var items = [];
     var list = payload && payload.list ? payload.list : [];
@@ -392,6 +487,8 @@ module.exports = {
         var current = intOf(page) || 1;
         var target = categoryOf(category);
         if (!target) throw new Error('没有这个分类：' + category);
+        /* 「全部」（sid 为空）按保留分类过滤，站点上已删分类的片不再出现 */
+        if (!target.sid) return catalogAllPage(current);
 
         var result = fetchJson(listUrl(current, target.sid));
         if (!result.ok || !result.data) throw new Error('闪电列表加载失败，请稍后重试');
