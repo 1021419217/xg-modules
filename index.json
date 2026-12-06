@@ -739,16 +739,16 @@
     {
       "id": "shandian",
       "name": "闪电资源",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "description": "闪电源单站模块（sdzyapi.com）：完整保留闪电 53 个实分类（含 4K电影、写真热舞），MacCMS 采集接口直连，多线路 m3u8 探测择优。闪电官方不提供关键词搜索，故本模块不开放搜索。字段按规范映射：演员/导演/标签/更新时间/集数均取接口真实值，拿不到的不硬造。",
       "api": 1,
       "adult": false,
       "repo": "1021419217/xg-modules",
-      "tag": "v1.0.116",
+      "tag": "v1.0.117",
       "path": "modules/shandian",
       "sha256": {
-        "manifest.json": "c7da687c9fc2a305ec8a11579bca4f7798500a04584110d4c4d4fd073193bd65",
-        "main.js": "ae16044403cbd2128a495dad88cf787aebb900eb96393e7cfe920630cd36fca3"
+        "manifest.json": "432aa8bc14217824f4191a0306cadcf00dc499c4ca13efa0ebff2fbbad74a3c7",
+        "main.js": "36d197cfa089100df380f2946d1f14556098b1f78c8c9554d5cce29822dd60c7"
       }
     }
   ]
