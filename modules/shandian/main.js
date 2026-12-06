@@ -368,6 +368,7 @@ function parseChapterUrl(pageUrl) {
 
 function categoryOf(category) {
     var id = textOf(category);
+    if (id.indexOf('tag:') === 0) id = id.slice(4);
     if (!id) return CATEGORIES[0];
     for (var i = 0; i < CATEGORIES.length; i++) {
         if (CATEGORIES[i].id === id) return CATEGORIES[i];
@@ -388,7 +389,10 @@ module.exports = {
             // 'all' 只作为内部兜底（App 顶部自带的「全部」传空 category 时用），
             // 不再暴露给分类栏，否则会和 App 自带的「全部」重复显示两个。
             if (CATEGORIES[i].id === 'all') continue;
-            list.push({ id: CATEGORIES[i].id, name: CATEGORIES[i].name });
+            // tag: 开关：App 见到 tag: 分类就不再从本地剧库追加旧分类（黄桃同款机制）。
+            // 只对「擦边短剧」这一个 id 加前缀，CATEGORIES 内部 id 不变，分类功能不受影响。
+            var outId = CATEGORIES[i].id === 'cabian' ? 'tag:cabian' : CATEGORIES[i].id;
+            list.push({ id: outId, name: CATEGORIES[i].name });
         }
         return list;
     },
