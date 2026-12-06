@@ -1,8 +1,8 @@
 {
   "id": "p91y",
   "name": "九色 91porny",
-  "version": "1.2.2",
-  "description": "91porny（九色）：精品/蝌蚪/SWAG/麻豆 4 个分类 + 搜索。HLS 与 MP4 都支持（MP4 自动包成 HLS），详情页预取，点播放零请求。。1.2.2：修复搜索无结果时误报 HTTP 404（站点用 404 返回正常空结果页，现在正确显示「没有找到」）。",
+  "version": "1.2.3",
+  "description": "91porny（九色）：精品/蝌蚪/SWAG/麻豆 4 个分类 + 搜索。HLS 与 MP4 都支持（MP4 改为直读），详情页预取，点播放零请求。1.2.3：①修复快进后要缓冲十来秒——蝌蚪/SWAG 的 MP4 以前被包成「单段 HLS」，整片算一个分片，seek 只能从片头重读；实测该 CDN 支持 Range（206）、文件 faststart（moov 在头），改为直读后快进基本秒开，并补了 cdnkdjs.com 白名单。②详情时长按铁律补 durationText（精品/蝌蚪/SWAG 取页面 video:duration，麻豆页面没有则用列表卡片兜底）。",
   "runtime": "js",
   "api": 1,
   "adult": true,
@@ -12,7 +12,9 @@
     "*.jiuse3.cloud",
     "*.vcloud14.xyz",
     "*.ucloud165.xyz",
-    "*.qiniuyun56.xyz"
+    "*.qiniuyun56.xyz",
+    "cdnkdjs.com",
+    "*.cdnkdjs.com"
   ],
   "capabilities": [
     "search"

@@ -330,11 +330,35 @@ function mediaOf(html) {
 // MP4 在 App 里的直读路径不稳（黑屏/连接被重置），所以按已验证的办法
 // 包成「单段 HLS」，让播放器走 HLS 分支；时长从页面 video:duration 取。
 function mp4DurationMs(html) {
-  const m = html.match(/property="video:duration"[^>]*content="(\d+)"/);
-  if (m) return Number(m[1]) * 1000;
+  return durationSecondsOf(html) * 1000;
+}
+
+// 详情页时长（铁律：时长统一给 durationText，界面才读得到）
+// 站上三种写法都要认：content="3397"（秒）、content="00:02:18"、JSON-LD "PT56M37S"。
+function durationSecondsOf(html) {
+  const m = html.match(/property="video:duration"[^>]*content="([^"]+)"/);
+  if (m) {
+    const raw = String(m[1]).trim();
+    if (/^\d+$/.test(raw)) return Number(raw);
+    if (/^\d+(:\d+){1,2}$/.test(raw)) {
+      const parts = raw.split(':').map(Number);
+      return parts.length === 3
+        ? parts[0] * 3600 + parts[1] * 60 + parts[2]
+        : parts[0] * 60 + parts[1];
+    }
+  }
   const iso = html.match(/"duration"\s*:\s*"PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?"/);
-  if (iso) return ((Number(iso[1] || 0) * 3600) + (Number(iso[2] || 0) * 60) + Number(iso[3] || 0)) * 1000;
+  if (iso) return Number(iso[1] || 0) * 3600 + Number(iso[2] || 0) * 60 + Number(iso[3] || 0);
   return 0;
+}
+
+function formatDuration(total) {
+  const sec = Math.max(0, Math.round(total));
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  const pad = (n) => (n < 10 ? '0' : '') + n;
+  return h > 0 ? h + ':' + pad(m) + ':' + pad(s) : pad(m) + ':' + pad(s);
 }
 
 function prepareMedia(html, pageUrl) {
@@ -345,21 +369,13 @@ function prepareMedia(html, pageUrl) {
     return host.prepareWebMedia({ url: url, referer: pageUrl, quality: 720 }, '91porny');
   }
 
-  // MP4：包成单段 HLS
+  // MP4：直接交给播放器（不走 HLS 包装）
+  // 以前包成「单段 HLS」，整片被当成一个分片，快进时播放器只能从片头重读，
+  // 几十上百 MB 的片子要缓冲十几秒才出画面。实测这个 CDN 的 MP4 支持 Range
+  // （远端返回 206，中段 1MB 约 2.5 秒），且文件是 faststart（moov 在头部），
+  // 直读后 seek 只需拉目标位置附近的数据，快进基本秒开。
   const durationMs = mp4DurationMs(html);
-  const seconds = durationMs > 0 ? Math.max(1, Math.round(durationMs / 1000)) : 3600;
-  const playlist = [
-    '#EXTM3U',
-    '#EXT-X-VERSION:3',
-    '#EXT-X-TARGETDURATION:' + seconds,
-    '#EXT-X-MEDIA-SEQUENCE:0',
-    '#EXT-X-PLAYLIST-TYPE:VOD',
-    '#EXTINF:' + seconds + ',',
-    url,
-    '#EXT-X-ENDLIST',
-    ''
-  ].join('\n');
-  return { url: url, playlist: playlist, durationMs: durationMs, referer: pageUrl };
+  return { url: url, durationMs: durationMs, referer: pageUrl, quality: 720 };
 }
 
 function cacheKey(key) {
@@ -382,7 +398,7 @@ module.exports = {
     const raw = parseCards(get('/' + cate + '?page=' + n));
     // 缓存标题/封面，打开详情页时不用再下载页面
     for (const it of raw) {
-      try { host.cacheSet('card:' + it.sourceId, JSON.stringify({ title: it.title, cover: it.cover }), 30 * 60 * 1000); } catch (e) { /* 忽略 */ }
+      try { host.cacheSet('card:' + it.sourceId, JSON.stringify({ title: it.title, cover: it.cover, duration: it.duration || '' }), 30 * 60 * 1000); } catch (e) { /* 忽略 */ }
     }
     return { items: raw.map(toDrama), hasMore: raw.length >= 15 };
   },
@@ -393,7 +409,7 @@ module.exports = {
     const n = Number(page || 1) < 1 ? 1 : Number(page || 1);
     const raw = parseCards(get('/search?keywords=' + encodeURIComponent(kw) + '&page=' + n, SITE + '/', true));
     for (const it of raw) {
-      try { host.cacheSet('card:' + it.sourceId, JSON.stringify({ title: it.title, cover: it.cover }), 30 * 60 * 1000); } catch (e) { /* 忽略 */ }
+      try { host.cacheSet('card:' + it.sourceId, JSON.stringify({ title: it.title, cover: it.cover, duration: it.duration || '' }), 30 * 60 * 1000); } catch (e) { /* 忽略 */ }
     }
     return { items: raw.map(toDrama), hasMore: false };
   },
@@ -427,12 +443,14 @@ module.exports = {
     // 标题/封面优先用列表缓存（详情页秒开）
     let title = '';
     let cover = '';
+    let cardDuration = '';
     try {
       const c = host.cacheGet('card:' + key);
       if (c) {
         const card = JSON.parse(c);
         title = card.title || '';
         cover = card.cover || '';
+        cardDuration = card.duration || '';
       }
     } catch (e) { /* 忽略 */ }
 
@@ -490,6 +508,11 @@ module.exports = {
       cover: cover,
       totalEpisode: 1
     };
+    // 时长按铁律统一叫 durationText（以前只有列表项有，详情读不到）
+    // 详情页没写时长时用列表卡片缓存兜底（麻豆这类页面就是这种情况）
+    const durationSec = html ? durationSecondsOf(html) : 0;
+    if (durationSec > 0) drama.durationText = formatDuration(durationSec);
+    else if (cardDuration) drama.durationText = cardDuration;
     if (author) {
       drama.author = author.author;
       if (author.authorId) drama.authorId = author.authorId;
@@ -521,14 +544,16 @@ module.exports = {
     const page = pageOf(key);
 
     // 详情页预取过：零请求
+    // （MP4 直读没有 playlist，所以只要求 url 存在；以前要求 url+playlist 双满足，
+    //   MP4 源永远命中不了缓存，每次点播放都要重新抓详情页）
     try {
       const ready = host.cacheGet(cacheKey(key));
       if (ready) {
         const m = JSON.parse(ready);
-        if (m.url && m.playlist) {
+        if (m.url) {
           return {
             url: m.url,
-            playlist: m.playlist,
+            playlist: m.playlist || undefined,
             referer: page.url,
             quality: 720,
             durationMs: m.durationMs || 0,
