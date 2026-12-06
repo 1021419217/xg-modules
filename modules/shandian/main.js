@@ -41,11 +41,6 @@ var CATEGORIES = [
     { id: 'rblunli',    name: '日本伦理',    sid: '59' },
     { id: 'xiezhen',    name: '写真热舞',    sid: '61' },
     { id: 'k4',         name: '4K电影',      sid: '62' },
-    { id: 'fanzhuan',   name: '反转爽剧',    sid: '65' },
-    { id: 'guzhuang',   name: '古装仙侠',    sid: '66' },
-    { id: 'niandai',    name: '年代穿越',    sid: '67' },
-    { id: 'naodong',    name: '脑洞悬疑',    sid: '68' },
-    { id: 'xiandai',    name: '现代都市',    sid: '69' },
     { id: 'shaoshi',    name: '邵氏电影',    sid: '70' },
     { id: 'netflixtv',  name: 'Netflix自制剧', sid: '72' }
 ];

@@ -739,16 +739,16 @@
     {
       "id": "shandian",
       "name": "闪电资源",
-      "version": "1.0.5",
-      "description": "闪电源单站模块（sdzyapi.com）：保留 28 个实分类（均为存量 50 部以上，含 4K电影、写真热舞），MacCMS 采集接口直连，多线路 m3u8 探测择优。闪电官方不提供关键词搜索，故本模块不开放搜索。字段按规范映射：演员/导演/标签/更新时间/集数均取接口真实值，拿不到的不硬造。",
+      "version": "1.0.6",
+      "description": "闪电源单站模块（sdzyapi.com）：保留 23 个实分类（均为存量 50 部以上，含 4K电影、写真热舞；已剔除 AI 爽剧类），MacCMS 采集接口直连，多线路 m3u8 探测择优。闪电官方不提供关键词搜索，故本模块不开放搜索。字段按规范映射：演员/导演/标签/更新时间/集数均取接口真实值，拿不到的不硬造。",
       "api": 1,
       "adult": false,
       "repo": "1021419217/xg-modules",
-      "tag": "v1.0.120",
+      "tag": "v1.0.121",
       "path": "modules/shandian",
       "sha256": {
-        "manifest.json": "b007983f75a1ebc900f88aea7f37f88ae387dbd82dfc3ae7c709b0f2c043e7df",
-        "main.js": "799921a4f85ddfe359a11623a513b34abe362b7a313d768ac45999a0e674869b"
+        "manifest.json": "004bad824a48fa104d40f3f5ae67b0736256d71542c6903ef84e3cead8b0ddce",
+        "main.js": "e649e1c2b9c5f954e22db967d87e3d91b6b9a53813240c232bca6afceb3868e7"
       }
     }
   ]
