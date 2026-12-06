@@ -17,14 +17,13 @@ var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, l
 var CHANNEL = '闪电资源';
 var PAGE_SIZE = 20;
 
-/* 分类：照闪电原样，sid 即 type_id，顺序不动 */
+/* 分类：按需求精简，只保留以下 33 类；sid 即闪电 type_id，顺序不动 */
 var CATEGORIES = [
     { id: 'all',        name: '全部',        sid: '' },
     { id: 'dongzuo',    name: '动作片',      sid: '6' },
     { id: 'xiju',       name: '喜剧片',      sid: '7' },
     { id: 'aiqing',     name: '爱情片',      sid: '8' },
     { id: 'kehuan',     name: '科幻片',      sid: '9' },
-    { id: 'kongbu',     name: '恐怖片',      sid: '10' },
     { id: 'juqing',     name: '剧情片',      sid: '11' },
     { id: 'zhanzheng',  name: '战争片',      sid: '12' },
     { id: 'guochan',    name: '国产剧',      sid: '13' },
@@ -33,35 +32,18 @@ var CATEGORIES = [
     { id: 'riju',       name: '日剧',        sid: '16' },
     { id: 'gangju',     name: '港剧',        sid: '17' },
     { id: 'taiju',      name: '台剧',        sid: '18' },
-    { id: 'taiju2',     name: '泰剧',        sid: '19' },
     { id: 'jilu',       name: '纪录片',      sid: '20' },
     { id: 'haiwai',     name: '海外剧',      sid: '23' },
     { id: 'daluzy',     name: '大陆综艺',    sid: '25' },
-    { id: 'rihanzy',    name: '日韩综艺',    sid: '26' },
-    { id: 'gangtaizy',  name: '港台综艺',    sid: '27' },
-    { id: 'oumeizy',    name: '欧美综艺',    sid: '28' },
-    { id: 'gcdm',       name: '国产动漫',    sid: '29' },
-    { id: 'rhdm',       name: '日韩动漫',    sid: '30' },
-    { id: 'omdm',       name: '欧美动漫',    sid: '31' },
-    { id: 'donghua',    name: '动画片',      sid: '39' },
-    { id: 'gtdm',       name: '港台动漫',    sid: '44' },
-    { id: 'hwdm',       name: '海外动漫',    sid: '45' },
     { id: 'yanchang',   name: '演唱会',      sid: '47' },
-    { id: 'lanqiu',     name: '篮球',        sid: '49' },
-    { id: 'zuqiu',      name: '足球',        sid: '50' },
-    { id: 'yugao',      name: '预告片',      sid: '51' },
-    { id: 'jieshuo',    name: '影视解说',    sid: '53' },
     { id: 'duanju',     name: '爽文短剧',    sid: '54' },
     { id: 'lunli',      name: '伦理',        sid: '55' },
     { id: 'gtsanji',    name: '港台三级',    sid: '56' },
     { id: 'hglunli',    name: '韩国伦理',    sid: '57' },
     { id: 'xflunli',    name: '西方伦理',    sid: '58' },
     { id: 'rblunli',    name: '日本伦理',    sid: '59' },
-    { id: 'liangxing',  name: '两性课堂',    sid: '60' },
     { id: 'xiezhen',    name: '写真热舞',    sid: '61' },
     { id: 'k4',         name: '4K电影',      sid: '62' },
-    { id: 'ysdm',       name: '有声动漫',    sid: '63' },
-    { id: 'nvpin',      name: '女频恋爱',    sid: '64' },
     { id: 'fanzhuan',   name: '反转爽剧',    sid: '65' },
     { id: 'guzhuang',   name: '古装仙侠',    sid: '66' },
     { id: 'niandai',    name: '年代穿越',    sid: '67' },
@@ -70,9 +52,7 @@ var CATEGORIES = [
     { id: 'shaoshi',    name: '邵氏电影',    sid: '70' },
     { id: 'netflixmv',  name: 'Netflix电影', sid: '71' },
     { id: 'netflixtv',  name: 'Netflix自制剧', sid: '72' },
-    { id: 'kepu',       name: '科普学习',    sid: '73' },
-    { id: 'cabian',     name: '擦边短剧',    sid: '74' },
-    { id: 'manju',      name: '漫剧',        sid: '75' }
+    { id: 'cabian',     name: '擦边短剧',    sid: '74' }
 ];
 
 function textOf(value) {
