@@ -16,12 +16,16 @@ const REFERER = SITE + '/';
 const ENDPOINT_TTL = 30 * 60 * 1000;
 const POST_TTL = 10 * 60 * 1000;
 
-// video 类型的分类走 /api/v1/media，需要登录；游客只能看 post 类。
-// 所以分类只列实测有数据的这两组，外加「最新」（全部帖子）。
+// 实测 2026-12-08：/api/v1/videos 游客可直接读（/api/v1/media 才需要登录）。
+// AI 短剧走这里：categoryId=6「麻豆原创AI」、29「成人短剧」、27「每日更新」。
+// 帖子仍走 /api/v1/posts；两者 id 会撞号，所以视频 sourceId 加前缀 v。
 const CATEGORIES = [
-  { id: 'latest', name: '最新' },
-  { id: '26', name: '每日吃瓜' },
-  { id: '3', name: '交友闲谈' },
+  { id: 'latest', name: '最新', kind: 'post', categoryId: '' },
+  { id: 'v6', name: '麻豆原创AI', kind: 'video', categoryId: '6' },
+  { id: 'v29', name: '成人短剧', kind: 'video', categoryId: '29' },
+  { id: 'v27', name: '每日更新', kind: 'video', categoryId: '27' },
+  { id: '26', name: '每日吃瓜', kind: 'post', categoryId: '26' },
+  { id: '3', name: '交友闲谈', kind: 'post', categoryId: '3' },
 ];
 
 function clean(value) {
@@ -118,6 +122,30 @@ function postOf(id, force) {
   return data;
 }
 
+function videoOf(id, force) {
+  const key = 'v:' + id;
+  if (!force) {
+    try {
+      const cached = JSON.parse(host.cacheGet(key) || 'null');
+      if (cached && cached.exp > Date.now()) return cached.data;
+    } catch (_) {}
+  }
+  const data = api('/videos/' + encodeURIComponent(id));
+  if (data && data.id) host.cacheSet(key, JSON.stringify({ data: data, exp: Date.now() + POST_TTL }));
+  return data;
+}
+
+// 秒数转界面可读时长（铁律：字段必须叫 durationText）。
+function durationOf(sec) {
+  const n = Number(sec || 0);
+  if (!n || n < 0) return '';
+  const h = Math.floor(n / 3600);
+  const m = Math.floor((n % 3600) / 60);
+  const s = Math.floor(n % 60);
+  const pad = function (x) { return x < 10 ? '0' + x : String(x); };
+  return h > 0 ? h + ':' + pad(m) + ':' + pad(s) : m + ':' + pad(s);
+}
+
 // 封面：https://cdn/jhimage/xx/yy.jpg → {api}/image/proxy?path=jhimage/xx/yy.jpg
 function coverOf(raw) {
   const match = String(raw || '').match(/^https?:\/\/[^/]+(\/.*)$/);
@@ -135,40 +163,52 @@ function mediaPath(raw) {
   return match ? match[1].replace(/^\//, '') : String(raw || '');
 }
 
-function toDrama(item) {
-  const id = String(item.id || '');
+function toDrama(item, isVideo) {
+  const rawId = String(item.id || '');
+  const sourceId = isVideo ? 'v' + rawId : rawId;
   const title = clean(item.title || '') || '2048 视频';
   const category = clean(item.categoryName || '');
   const published = String(item.publishedAt || '');
+  const author = clean(item.authorName || '');
+  const text = clean(item.content || item.description || '');
   return {
-    id: host.dramaId(id),
+    id: host.dramaId(sourceId),
     source: host.source,
-    sourceId: id,
+    sourceId: sourceId,
     title: title,
     name: title,
-    desc: clean(item.content || '').slice(0, 140),
-    intro: clean(item.content || ''),
+    desc: text.slice(0, 140),
+    intro: text,
     cover: coverOf(item.coverUrl),
     totalEpisode: 1,
     episodeCount: 1,
     remark: category,
     tags: category ? [category] : [],
     onlineDate: /^\d{4}-\d{2}-\d{2}/.test(published) ? published.slice(0, 10) : '',
-    serial: id,
+    serial: sourceId,
+    durationText: isVideo ? durationOf(item.durationSec) : '',
+    author: author,
   };
+}
+
+function categoryOf(category) {
+  for (let i = 0; i < CATEGORIES.length; i++) {
+    if (CATEGORIES[i].id === String(category)) return CATEGORIES[i];
+  }
+  return CATEGORIES[0];
 }
 
 function pageOf(page, category, query) {
   const current = Math.max(1, Number(page || 1));
+  const cat = categoryOf(category);
+  const isVideo = cat.kind === 'video';
   const params = ['page=' + current];
-  if (category && category !== 'latest' && /^\d+$/.test(String(category))) {
-    params.push('categoryId=' + category);
-  }
+  if (cat.categoryId) params.push('categoryId=' + cat.categoryId);
   if (query != null && String(query).trim() !== '') {
     params.push('q=' + encodeURIComponent(String(query).trim()));
   }
-  const data = api('/posts?' + params.join('&'));
-  const items = (data.items || []).map(toDrama);
+  const data = api((isVideo ? '/videos?' : '/posts?') + params.join('&'));
+  const items = (data.items || []).map(function (item) { return toDrama(item, isVideo); });
   const totalPages = Number(data.totalPages || 1);
   return { items: items, hasMore: items.length > 0 && current < totalPages };
 }
@@ -208,15 +248,17 @@ module.exports = {
   },
 
   detail(sourceId) {
-    const id = String(sourceId || '').split(':').pop();
+    const token = String(sourceId || '').split(':').pop();
+    const isVideo = /^v\d+$/.test(token);
+    const id = isVideo ? token.slice(1) : token;
     if (!id) throw new Error('2048 缺少帖子编号');
-    const data = postOf(id);
-    const drama = toDrama(data);
+    const data = isVideo ? videoOf(id) : postOf(id);
+    const drama = toDrama(data, isVideo);
     return {
       drama: drama,
       chapters: [
         {
-          id: host.chapterId(id, '1'),
+          id: host.chapterId(token, '1'),
           source: host.source,
           title: '正片',
           currentEpisode: 1,
@@ -230,9 +272,11 @@ module.exports = {
     const chapter = task.chapter || {};
     const raw = String(chapter.id || task.dramaId || task.sourceId || '');
     const parts = raw.split(':');
-    const id = (parts.length >= 2 ? parts[1] : raw).trim();
+    const token = (parts.length >= 2 ? parts[1] : raw).trim();
+    const isVideo = /^v\d+$/.test(token);
+    const id = isVideo ? token.slice(1) : token;
     if (!id) throw new Error('2048 缺少帖子编号');
-    const data = postOf(id);
+    const data = isVideo ? videoOf(id) : postOf(id);
     const video = String(data.videoUrl || '');
     if (video === '') throw new Error('这条帖子没有视频');
     const found = endpoints();
