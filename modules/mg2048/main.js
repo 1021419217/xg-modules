@@ -198,6 +198,106 @@ function categoryOf(category) {
   return CATEGORIES[0];
 }
 
+// 短剧标题形如「急速进化：第3集」「我把妈妈贡献给同学：第2集」。
+// 站点把每集当独立视频发，列表连着排、共用一张海报 —— 这里按剧名合并成一条。
+function seriesInfo(title) {
+  const m = String(title || '').match(/^(.+?)\s*[：:]\s*第\s*(\d+)\s*集\s*$/);
+  if (!m) return null;
+  const root = clean(m[1]);
+  const episode = Number(m[2]);
+  if (!root || !episode) return null;
+  return { root: root, episode: episode };
+}
+
+function seriesCacheKey(token) {
+  return 'series:' + token;
+}
+
+function saveSeries(token, eps) {
+  try { host.cacheSet(seriesCacheKey(token), JSON.stringify(eps)); } catch (_) {}
+}
+
+function readSeries(token) {
+  try {
+    const cached = JSON.parse(host.cacheGet(seriesCacheKey(token)) || 'null');
+    if (cached && cached.length) return cached;
+  } catch (_) {}
+  return null;
+}
+
+// 页内合并：保持首次出现顺序，非短剧单集原样保留。
+function mergeSeries(rawItems) {
+  const slots = [];
+  const map = {};
+  for (let i = 0; i < rawItems.length; i++) {
+    const item = rawItems[i];
+    const info = seriesInfo(item.title);
+    if (!info) {
+      slots.push({ drama: toDrama(item, true) });
+      continue;
+    }
+    if (!map[info.root]) {
+      const slot = { root: info.root, list: [] };
+      map[info.root] = slot;
+      slots.push(slot);
+    }
+    map[info.root].list.push({ item: item, episode: info.episode });
+  }
+  const items = [];
+  for (let i = 0; i < slots.length; i++) {
+    const slot = slots[i];
+    if (slot.drama) { items.push(slot.drama); continue; }
+    const list = slot.list.sort(function (a, b) { return a.episode - b.episode; });
+    const base = list[0].item;                       // 第 1 集作封面/简介
+    const rep = list[list.length - 1].item;          // 最大 id 作代表（站点 id 递增）
+    const eps = list.map(function (x) {
+      return { id: String(x.item.id), ep: x.episode, title: '第' + x.episode + '集' };
+    });
+    // 只有一集的按普通视频处理，避免详情多走一次探测。
+    if (eps.length === 1) {
+      items.push(toDrama(base, true));
+      continue;
+    }
+    const token = 's' + String(rep.id);
+    saveSeries(token, eps);
+    const drama = toDrama(base, true);
+    drama.sourceId = token;
+    drama.id = host.dramaId(token);
+    drama.title = slot.root;
+    drama.name = slot.root;
+    drama.serial = token;
+    drama.remark = slot.root;
+    drama.totalEpisode = eps.length;
+    drama.episodeCount = eps.length;
+    items.push(drama);
+  }
+  return items;
+}
+
+// 深链（收藏/历史）进来时缓存可能不在：按代表 id 探测相邻视频，收集同剧集。
+function probeSeries(repId, root) {
+  const center = Number(repId);
+  const found = {};
+  const collect = function (id) {
+    if (!(id > 0)) return;
+    try {
+      const v = videoOf(String(id));
+      const info = seriesInfo(v.title);
+      if (info && info.root === root && info.episode) {
+        found[String(id)] = { id: String(id), ep: info.episode, title: '第' + info.episode + '集' };
+      }
+    } catch (_) {}
+  };
+  collect(center);
+  for (let d = 1; d <= 18; d++) collect(center - d);
+  for (let d = 1; d <= 5; d++) collect(center + d);
+  const eps = [];
+  for (const k in found) eps.push(found[k]);
+  eps.sort(function (a, b) { return a.ep - b.ep; });
+  if (eps.length) saveSeries('s' + String(center), eps);
+  return eps;
+}
+
 function pageOf(page, category, query) {
   const current = Math.max(1, Number(page || 1));
   const cat = categoryOf(category);
@@ -208,9 +308,10 @@ function pageOf(page, category, query) {
     params.push('q=' + encodeURIComponent(String(query).trim()));
   }
   const data = api((isVideo ? '/videos?' : '/posts?') + params.join('&'));
-  const items = (data.items || []).map(function (item) { return toDrama(item, isVideo); });
+  const rawItems = data.items || [];
+  const items = isVideo ? mergeSeries(rawItems) : rawItems.map(function (item) { return toDrama(item, false); });
   const totalPages = Number(data.totalPages || 1);
-  return { items: items, hasMore: items.length > 0 && current < totalPages };
+  return { items: items, hasMore: rawItems.length > 0 && current < totalPages };
 }
 
 module.exports = {
@@ -249,6 +350,33 @@ module.exports = {
 
   detail(sourceId) {
     const token = String(sourceId || '').split(':').pop();
+    if (/^s\d+$/.test(token)) {
+      // 合并后的短剧：按剧名展开所有集
+      const repId = token.slice(1);
+      const data = videoOf(repId);
+      const found = seriesInfo(data.title);
+      const root = found ? found.root : clean(data.title);
+      const eps = readSeries(token) || probeSeries(repId, root);
+      const first = eps.length ? videoOf(eps[0].id) : data;
+      const drama = toDrama(first, true);
+      const chapters = eps.map(function (e) {
+        return {
+          id: host.chapterId('v' + e.id, String(e.ep)),
+          source: host.source,
+          title: e.title,
+          currentEpisode: e.ep,
+          pageUrl: SITE + '/media/posts/' + encodeURIComponent(e.id),
+        };
+      });
+      drama.title = root;
+      drama.name = root;
+      drama.serial = token;
+      drama.totalEpisode = chapters.length;
+      drama.episodeCount = chapters.length;
+      drama.sourceId = token;
+      drama.id = host.dramaId(token);
+      return { drama: drama, chapters: chapters };
+    }
     const isVideo = /^v\d+$/.test(token);
     const id = isVideo ? token.slice(1) : token;
     if (!id) throw new Error('2048 缺少帖子编号');
