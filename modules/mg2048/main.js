@@ -225,7 +225,102 @@ function readSeries(token) {
   return null;
 }
 
-// 页内合并：保持首次出现顺序，非短剧单集原样保留。
+// 跨页剧集索引：站点一页 20 集，一部剧可能跨 2~3 页。
+// 首次进入分类时预抓若干页，按剧名聚合成「剧」，之后所有页都从索引里取，
+// 这样「少妇白洁」第 28~37 集（第2页）和第 21~27、38~41 集（第3页）会归到同一部。
+const INDEX_TTL = 60 * 60 * 1000;
+const INDEX_MAX_PAGES = 60;
+const PAGE_SIZE = 20;
+
+function indexKey(cat) { return 'sidx:' + cat.id; }
+
+const INDEX_VER = 2;
+
+function readIndex(cat) {
+  try {
+    const v = JSON.parse(host.cacheGet(indexKey(cat)) || 'null');
+    if (v && v.v === INDEX_VER && v.exp > Date.now() && Array.isArray(v.order)) return v;
+  } catch (_) {}
+  return { v: INDEX_VER, exp: Date.now() + INDEX_TTL, pages: 0, totalPages: 1, order: [], byRoot: {} };
+}
+
+function saveIndex(cat, idx) {
+  try { host.cacheSet(indexKey(cat), JSON.stringify(idx)); } catch (_) {}
+}
+
+// 详情展示需要的精简字段（避免索引里塞整个 item）
+function brief(item) {
+  return {
+    id: item.id, title: item.title, content: item.content || item.description,
+    coverUrl: item.coverUrl, publishedAt: item.publishedAt,
+    authorName: item.authorName, categoryName: item.categoryName,
+    durationSec: item.durationSec,
+  };
+}
+
+function absorbPage(idx, items) {
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    const id = String(item.id);
+    const info = seriesInfo(item.title);
+    if (info) {
+      let en = idx.byRoot[info.root];
+      if (!en) {
+        en = { root: info.root, token: 's' + id, baseId: id, base: brief(item), eps: [], series: true };
+        idx.byRoot[info.root] = en;
+        idx.order.push(info.root);
+      }
+      if (Number(id) > Number(en.token.slice(1))) {
+        en.token = 's' + id;  // 代表用最大 id
+      }
+      en.eps.push({ id: id, ep: info.episode, title: '第' + info.episode + '集' });
+      if (info.episode === 1) en.base = brief(item);
+    } else {
+      const key = '#' + id;
+      if (!idx.byRoot[key]) {
+        idx.byRoot[key] = { root: key, token: 'v' + id, baseId: id, base: brief(item), eps: [], series: false };
+        idx.order.push(key);
+      }
+    }
+  }
+}
+
+function ensureIndex(cat, need) {
+  const idx = readIndex(cat);
+  let guard = 0;
+  while (idx.order.length < need && idx.pages < INDEX_MAX_PAGES && idx.pages < idx.totalPages && guard++ < INDEX_MAX_PAGES) {
+    idx.pages++;
+    const data = api('/videos?page=' + idx.pages + '&categoryId=' + cat.categoryId);
+    const items = data.items || [];
+    idx.totalPages = Number(data.totalPages || idx.pages);
+    absorbPage(idx, items);
+    if (!items.length) break;
+  }
+  // 每部剧的完整集列表单独存，供 detail 使用（跨页集都在这里）
+  for (let i = 0; i < idx.order.length; i++) {
+    const en = idx.byRoot[idx.order[i]];
+    if (en.series && en.eps.length > 1) saveSeries(en.token, en.eps);
+  }
+  saveIndex(cat, idx);
+  return idx;
+}
+
+function entryDrama(en) {
+  if (!en.series || en.eps.length < 2) return toDrama(en.base, true);
+  const eps = en.eps.slice().sort(function (a, b) { return a.ep - b.ep; });
+  const drama = toDrama(en.base, true);
+  drama.sourceId = en.token;
+  drama.id = host.dramaId(en.token);
+  drama.title = en.root;
+  drama.name = en.root;
+  drama.serial = en.token;
+  drama.remark = en.root;
+  drama.totalEpisode = eps.length;
+  drama.episodeCount = eps.length;
+  return drama;
+}
+
+// 页内合并（搜索用，不建索引）
 function mergeSeries(rawItems) {
   const slots = [];
   const map = {};
@@ -248,16 +343,12 @@ function mergeSeries(rawItems) {
     const slot = slots[i];
     if (slot.drama) { items.push(slot.drama); continue; }
     const list = slot.list.sort(function (a, b) { return a.episode - b.episode; });
-    const base = list[0].item;                       // 第 1 集作封面/简介
-    const rep = list[list.length - 1].item;          // 最大 id 作代表（站点 id 递增）
+    const base = list[0].item;
+    const rep = list[list.length - 1].item;
     const eps = list.map(function (x) {
       return { id: String(x.item.id), ep: x.episode, title: '第' + x.episode + '集' };
     });
-    // 只有一集的按普通视频处理，避免详情多走一次探测。
-    if (eps.length === 1) {
-      items.push(toDrama(base, true));
-      continue;
-    }
+    if (eps.length === 1) { items.push(toDrama(base, true)); continue; }
     const token = 's' + String(rep.id);
     saveSeries(token, eps);
     const drama = toDrama(base, true);
@@ -306,6 +397,16 @@ function pageOf(page, category, query) {
   if (cat.categoryId) params.push('categoryId=' + cat.categoryId);
   if (query != null && String(query).trim() !== '') {
     params.push('q=' + encodeURIComponent(String(query).trim()));
+  }
+  // 短剧分类：跨页建索引，按剧分页（每页 20 部剧）
+  if (isVideo && cat.categoryId && query == null) {
+    const idx = ensureIndex(cat, current * PAGE_SIZE);
+    const start = (current - 1) * PAGE_SIZE;
+    const order = idx.order.slice(start, start + PAGE_SIZE);
+    const items = order.map(function (root) { return entryDrama(idx.byRoot[root]); });
+    const more = idx.order.length > start + PAGE_SIZE ||
+      (idx.pages < idx.totalPages && idx.pages < INDEX_MAX_PAGES);
+    return { items: items, hasMore: items.length > 0 && more };
   }
   const data = api((isVideo ? '/videos?' : '/posts?') + params.join('&'));
   const rawItems = data.items || [];
@@ -356,7 +457,8 @@ module.exports = {
       const data = videoOf(repId);
       const found = seriesInfo(data.title);
       const root = found ? found.root : clean(data.title);
-      const eps = readSeries(token) || probeSeries(repId, root);
+      const eps = (readSeries(token) || probeSeries(repId, root)).slice()
+        .sort(function (a, b) { return a.ep - b.ep; });
       const first = eps.length ? videoOf(eps[0].id) : data;
       const drama = toDrama(first, true);
       const chapters = eps.map(function (e) {
