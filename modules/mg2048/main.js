@@ -198,14 +198,55 @@ function categoryOf(category) {
   return CATEGORIES[0];
 }
 
-// 短剧标题形如「急速进化：第3集」「我把妈妈贡献给同学：第2集」。
-// 站点把每集当独立视频发，列表连着排、共用一张海报 —— 这里按剧名合并成一条。
+// 站点把每集当独立视频发、共用一张海报，按剧名合并成一条。
+// 实测标题格式极杂（1736 条里 1100+ 条分集）：
+//   「急速进化：第3集」「少妇白洁EP7」「金麟岂是池中物：第三十一集」
+//   「妈妈陪儿子高考（第18集）丹丹对不起」「《与爱同行》第2集 副标题」
+//   「冥渊圣女：第2集.」「在仙侠世界开妓院：EP8」……
+// 统一策略：截取集数标记之前的文本当剧名，清掉分隔符/书名号/括号，
+// 集数支持阿拉伯数字与中文数字；剧名归一化后同名剧自动归到一起。
+function cn2num(s) {
+  if (/^\d+$/.test(s)) return Number(s);
+  const map = {
+    零: 0, 〇: 0, 一: 1, 二: 2, 两: 2, 三: 3, 四: 4,
+    五: 5, 六: 6, 七: 7, 八: 8, 九: 9,
+  };
+  let total = 0;
+  let num = 0;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s.charAt(i);
+    if (Object.prototype.hasOwnProperty.call(map, ch)) num = map[ch];
+    else if (ch === '十') { total += (num || 1) * 10; num = 0; }
+    else if (ch === '百') { total += (num || 1) * 100; num = 0; }
+    else if (ch === '千') { total += (num || 1) * 1000; num = 0; }
+  }
+  return total + num;
+}
+
 function seriesInfo(title) {
-  const m = String(title || '').match(/^(.+?)\s*[：:]\s*第\s*(\d+)\s*集\s*$/);
+  const t = clean(title);
+  if (!t) return null;
+  // 按优先级匹配各种集数标记；m.index 之前的文本即剧名。
+  // 1) 第N集 / 第X集（中文）  2) EP/PE 数字  3) 末尾空格+1~2位数字（剧名+集号）
+  let m = t.match(/(第\s*(\d+|[零〇一二两三四五六七八九十百千]+)\s*集)/i);
+  let numStr = '';
+  if (m) numStr = m[2];
+  else {
+    m = t.match(/(?:EP|PE)\s*(\d+)/i);
+    if (m) numStr = m[1];
+    else {
+      m = t.match(/[\s：:]\s*(\d{1,2})\s*$/);
+      if (m) numStr = m[1];
+    }
+  }
   if (!m) return null;
-  const root = clean(m[1]);
-  const episode = Number(m[2]);
-  if (!root || !episode) return null;
+  const episode = cn2num(numStr);
+  if (!episode || episode > 500) return null;
+  let root = t.slice(0, m.index);
+  // 剧名尾部：分隔符、括号、书名号（含结尾的 》、】）、点、空白全清掉
+  root = root.replace(/[（(【《\[\s：:；;—\-–.、,，》】)\]]+$/g, '').trim();
+  root = root.replace(/^[（(【《\[\s》】)\]]+/, '').trim();
+  if (!root || root.length < 2) return null;
   return { root: root, episode: episode };
 }
 
@@ -225,16 +266,18 @@ function readSeries(token) {
   return null;
 }
 
-// 跨页剧集索引：站点一页 20 集，一部剧可能跨 2~3 页。
+// 跨页剧集索引：站点一页 20 条，一部剧可能跨 2~5 页，且站点按时间倒序不断加新集。
 // 首次进入分类时预抓若干页，按剧名聚合成「剧」，之后所有页都从索引里取，
 // 这样「少妇白洁」第 28~37 集（第2页）和第 21~27、38~41 集（第3页）会归到同一部。
-const INDEX_TTL = 60 * 60 * 1000;
-const INDEX_MAX_PAGES = 60;
+// 上限 200 页覆盖当前最大分类（每日更新 120 页），留足余量；缓存 15 分钟让新剧尽快进索引。
+// 真超过 200 页时翻页走原始页兜底，不空白（那部分无法跨页合并，但内容不丢）。
+const INDEX_TTL = 15 * 60 * 1000;
+const INDEX_MAX_PAGES = 200;
 const PAGE_SIZE = 20;
 
 function indexKey(cat) { return 'sidx:' + cat.id; }
 
-const INDEX_VER = 2;
+const INDEX_VER = 3;
 
 function readIndex(cat) {
   try {
@@ -273,7 +316,14 @@ function absorbPage(idx, items) {
       if (Number(id) > Number(en.token.slice(1))) {
         en.token = 's' + id;  // 代表用最大 id
       }
-      en.eps.push({ id: id, ep: info.episode, title: '第' + info.episode + '集' });
+      // 同一集可能有多个标题版本（「第1集」和「第一集」），按集号去重，
+      // 保留 id 最大的那条，避免章节列表出现重复集。
+      const existing = en.eps.find(function (e) { return e.ep === info.episode; });
+      if (!existing) {
+        en.eps.push({ id: id, ep: info.episode, title: '第' + info.episode + '集' });
+      } else if (Number(id) > Number(existing.id)) {
+        existing.id = id;
+      }
       if (info.episode === 1) en.base = brief(item);
     } else {
       const key = '#' + id;
@@ -345,9 +395,17 @@ function mergeSeries(rawItems) {
     const list = slot.list.sort(function (a, b) { return a.episode - b.episode; });
     const base = list[0].item;
     const rep = list[list.length - 1].item;
-    const eps = list.map(function (x) {
-      return { id: String(x.item.id), ep: x.episode, title: '第' + x.episode + '集' };
-    });
+    const eps = [];
+    const byEp = {};
+    for (let i = 0; i < list.length; i++) {
+      const x = list[i];
+      if (!byEp[x.episode]) {
+        byEp[x.episode] = { id: String(x.item.id), ep: x.episode, title: '第' + x.episode + '集' };
+        eps.push(byEp[x.episode]);
+      } else if (Number(x.item.id) > Number(byEp[x.episode].id)) {
+        byEp[x.episode].id = String(x.item.id);
+      }
+    }
     if (eps.length === 1) { items.push(toDrama(base, true)); continue; }
     const token = 's' + String(rep.id);
     saveSeries(token, eps);
@@ -375,7 +433,11 @@ function probeSeries(repId, root) {
       const v = videoOf(String(id));
       const info = seriesInfo(v.title);
       if (info && info.root === root && info.episode) {
-        found[String(id)] = { id: String(id), ep: info.episode, title: '第' + info.episode + '集' };
+        const key = 'ep' + info.episode;
+        const prev = found[key];
+        if (!prev || id > Number(prev.id)) {
+          found[key] = { id: String(id), ep: info.episode, title: '第' + info.episode + '集' };
+        }
       }
     } catch (_) {}
   };
@@ -404,8 +466,23 @@ function pageOf(page, category, query) {
     const start = (current - 1) * PAGE_SIZE;
     const order = idx.order.slice(start, start + PAGE_SIZE);
     const items = order.map(function (root) { return entryDrama(idx.byRoot[root]); });
-    const more = idx.order.length > start + PAGE_SIZE ||
-      (idx.pages < idx.totalPages && idx.pages < INDEX_MAX_PAGES);
+    // 站点视频页已全部抓进索引，但用户翻过了头：正常结束，不兜底（否则会重复）。
+    if (!items.length && idx.pages >= idx.totalPages) {
+      return { items: [], hasMore: false };
+    }
+    // 站点超过 200 页上限、还有视频页没进索引：退回原始页做页内合并，
+    // 这部分无法跨页聚合，但保证内容不丢、不空白。
+    if (!items.length) {
+      const data = api('/videos?page=' + current + '&categoryId=' + cat.categoryId);
+      const raw = data.items || [];
+      return {
+        items: mergeSeries(raw),
+        hasMore: raw.length > 0 && current < Number(data.totalPages || 1),
+      };
+    }
+    // 索引抓到上限但站点还有页时仍允许往后翻（下一页会走上面的兜底分支），
+    // 避免卡在索引最后一页翻不动。
+    const more = idx.order.length > start + PAGE_SIZE || idx.pages < idx.totalPages;
     return { items: items, hasMore: items.length > 0 && more };
   }
   const data = api((isVideo ? '/videos?' : '/posts?') + params.join('&'));
