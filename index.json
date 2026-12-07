@@ -769,16 +769,16 @@
     {
       "id": "mg2048",
       "name": "2048核基地",
-      "version": "1.2.0",
+      "version": "1.3.0",
       "description": "2048 核基地（麻豆 AI）：吃瓜帖 + 麻豆原创AI + 成人短剧。纯接口站，帖子走 /api/v1/posts，AI 短剧走公开的 /api/v1/videos；详情带 m3u8，经 resource-pool/m3u8/decode 换取带 auth_key 的播放列表；封面加密走 image/proxy 解。站点换域名频繁，API 与解码基址每次从入口脚本现取，缓存 30 分钟。",
       "api": 1,
       "adult": true,
       "repo": "1021419217/xg-modules",
-      "tag": "v1.0.127",
+      "tag": "v1.0.128",
       "path": "modules/mg2048",
       "sha256": {
-        "manifest.json": "44331fb243166f90f10f01d86ba8f8cd67c59519eee73ce8cd2185a5e9acb77a",
-        "main.js": "bca51b9620fdae4b3f90a35f5455fd5022986f6e4faeac8974d1adc88355016d"
+        "manifest.json": "5a1f37218a6a2615ac780bdc3503c6e8ae1f871b3d15adf1cbb44a7b22f44e27",
+        "main.js": "7ed900bcf8057a47bb0c8ed8ca9ad1ca96b3bfcc0150db5efd7e5832cb909cd1"
       }
     }
   ]
