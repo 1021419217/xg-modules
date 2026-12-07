@@ -15,6 +15,8 @@ const UA =
 const REFERER = SITE + '/';
 const ENDPOINT_TTL = 30 * 60 * 1000;
 const POST_TTL = 10 * 60 * 1000;
+// 站点唯一的搜索接口是 /api/v1/search（实测 /posts?q= 只搜帖子、/videos?q= 完全忽略参数）。
+// 返回项 contentType=video（单集，id 与 /videos/{id} 同域可直接播）或 drama（站点聚合剧，详情需登录）。
 
 // 实测 2026-12-08：/api/v1/videos 游客可直接读（/api/v1/media 才需要登录）。
 // AI 短剧走这里：categoryId=6「麻豆原创AI」、29「成人短剧」、27「每日更新」。
@@ -191,11 +193,100 @@ function toDrama(item, isVideo) {
   };
 }
 
+// 搜索结果项 → drama。/search 返回项自带 title/coverUrl/durationSec/publishedAt，
+// 但缺 videoUrl/author，直接用这些字段构造，点进去时 detail 会再取详情补全。
+function searchItemToDrama(item, contentType) {
+  const id = String(item.id || '');
+  const title = clean(item.title || '') || '2048 视频';
+  const published = String(item.publishedAt || '');
+  const prefix = contentType === 'drama' ? 'd' : 'v';
+  const sourceId = prefix + id;
+  const total = Number(item.episodeCount || 0);
+  return {
+    id: host.dramaId(sourceId),
+    source: host.source,
+    sourceId: sourceId,
+    title: title,
+    name: title,
+    desc: '',
+    intro: '',
+    cover: coverOf(item.coverUrl),
+    totalEpisode: total > 1 ? total : 1,
+    episodeCount: total > 1 ? total : 1,
+    remark: total > 1 ? '共' + total + '集' : '',
+    tags: [],
+    onlineDate: /^\d{4}-\d{2}-\d{2}/.test(published) ? published.slice(0, 10) : '',
+    serial: sourceId,
+    durationText: durationOf(item.durationSec),
+    author: '',
+  };
+}
+
 function categoryOf(category) {
   for (let i = 0; i < CATEGORIES.length; i++) {
     if (CATEGORIES[i].id === String(category)) return CATEGORIES[i];
   }
   return CATEGORIES[0];
+}
+
+// 按剧名在已建的各视频分类索引里找合并剧，返回其 s-token。
+// 搜索命中的站点聚合剧（drama）用它落到可播的分集列表。
+function findMergedByRoot(root) {
+  const target = clean(root);
+  if (!target) return '';
+  for (let i = 0; i < CATEGORIES.length; i++) {
+    const cat = CATEGORIES[i];
+    if (cat.kind !== 'video' || !cat.categoryId) continue;
+    const idx = readIndex(cat);
+    const en = idx.byRoot[target];
+    if (en && en.series && en.eps.length) return en.token;
+  }
+  return '';
+}
+
+// 剧名在索引里没有时，从视频列表前几页探测同名集，现建一个临时合并剧。
+// 返回 { token, drama }，失败返回 null。
+function probeMergedByRoot(root) {
+  const target = clean(root);
+  if (!target) return null;
+  const eps = [];
+  const near = [];
+  // 站点聚合剧名与视频标题偶尔用字不同（如「极速进化」vs「急速进化」），
+  // 精确匹配不到时用「仅差1个字」的近名兜底。
+  function nearEqual(a, b) {
+    if (a.length !== b.length || a.length < 3) return false;
+    let diff = 0;
+    for (let i = 0; i < a.length; i++) if (a.charAt(i) !== b.charAt(i)) { diff++; if (diff > 1) return false; }
+    return diff === 1;
+  }
+  for (let p = 1; p <= 6; p++) {
+    let data;
+    try { data = api('/videos?page=' + p + '&categoryId=29'); } catch (_) { break; }
+    const items = data.items || [];
+    for (let i = 0; i < items.length; i++) {
+      const info = seriesInfo(items[i].title);
+      if (!info) continue;
+      if (info.root === target) {
+        eps.push({ id: String(items[i].id), ep: info.episode, title: '第' + info.episode + '集' });
+      } else if (nearEqual(info.root, target)) {
+        near.push({ id: String(items[i].id), ep: info.episode, title: '第' + info.episode + '集' });
+      }
+    }
+    if (!items.length) break;
+  }
+  const use = eps.length ? eps : near;
+  if (!use.length) return null;
+  const seen = {};
+  const uniq = [];
+  for (let i = 0; i < use.length; i++) {
+    if (!seen[use[i].ep]) { seen[use[i].ep] = 1; uniq.push(use[i]); }
+  }
+  uniq.sort(function (a, b) { return a.ep - b.ep; });
+  let maxId = 0;
+  for (let i = 0; i < uniq.length; i++) if (Number(uniq[i].id) > maxId) maxId = Number(uniq[i].id);
+  const token = 's' + String(maxId);
+  saveSeries(token, uniq);
+  return { token: token, eps: uniq };
 }
 
 // 站点把每集当独立视频发、共用一张海报，按剧名合并成一条。
@@ -451,6 +542,35 @@ function probeSeries(repId, root) {
   return eps;
 }
 
+// 合并剧（s-token）的详情：按剧名展开所有集。detail 与搜索共用。
+function detailOfMerged(token) {
+  const repId = token.slice(1);
+  const data = videoOf(repId);
+  const found = seriesInfo(data.title);
+  const root = found ? found.root : clean(data.title);
+  const eps = (readSeries(token) || probeSeries(repId, root)).slice()
+    .sort(function (a, b) { return a.ep - b.ep; });
+  const first = eps.length ? videoOf(eps[0].id) : data;
+  const drama = toDrama(first, true);
+  const chapters = eps.map(function (e) {
+    return {
+      id: host.chapterId('v' + e.id, String(e.ep)),
+      source: host.source,
+      title: e.title,
+      currentEpisode: e.ep,
+      pageUrl: SITE + '/media/posts/' + encodeURIComponent(e.id),
+    };
+  });
+  drama.title = root;
+  drama.name = root;
+  drama.serial = token;
+  drama.totalEpisode = chapters.length;
+  drama.episodeCount = chapters.length;
+  drama.sourceId = token;
+  drama.id = host.dramaId(token);
+  return { drama: drama, chapters: chapters };
+}
+
 function pageOf(page, category, query) {
   const current = Math.max(1, Number(page || 1));
   const cat = categoryOf(category);
@@ -516,7 +636,40 @@ module.exports = {
     const keyword = clean(query || '');
     if (keyword === '') return { items: [], hasMore: false };
     try {
-      return pageOf(page, null, keyword);
+      const current = Math.max(1, Number(page || 1));
+      const size = 20;
+      // /search 是站点唯一真正生效的搜索接口：同时覆盖短剧(video)与聚合剧(drama)。
+      // 实测 /posts?q= 只搜帖子、/videos?q= 完全忽略参数，所以必须走这里。
+      const data = api('/search?page=' + current + '&size=' + size + '&q=' + encodeURIComponent(keyword));
+      const raw = data.items || data.content || data.list || [];
+      const items = [];
+      const seen = {};
+      for (let i = 0; i < raw.length; i++) {
+        const item = raw[i];
+        if ((item.contentType || '') === 'drama') {
+          // 站点聚合剧：详情接口要登录。用剧名落到我们自己的可播合并剧。
+          const root = clean(item.title || '').replace(/^2048[^-\s]*\s*[-—]\s*/, '');
+          const token = findMergedByRoot(root) || (probeMergedByRoot(root) || {}).token;
+          if (token) {
+            const merged = detailOfMerged(token);
+            if (merged && merged.drama) {
+              if (!seen[merged.drama.sourceId]) {
+                seen[merged.drama.sourceId] = 1;
+                items.push(merged.drama);
+              }
+              continue;
+            }
+          }
+          // 落不到可播合并剧的聚合剧（站点剧名与视频标题用字不一致等）直接跳过，
+          // 避免返回点进去播不了的坏条目。
+          continue;
+        }
+        const drama = searchItemToDrama(item, 'video');
+        if (!seen[drama.sourceId]) { seen[drama.sourceId] = 1; items.push(drama); }
+      }
+      const total = Number(data.total || 0);
+      const hasMore = total > current * size && items.length > 0;
+      return { items: items, hasMore: hasMore };
     } catch (error) {
       return {
         items: [],
@@ -528,34 +681,7 @@ module.exports = {
 
   detail(sourceId) {
     const token = String(sourceId || '').split(':').pop();
-    if (/^s\d+$/.test(token)) {
-      // 合并后的短剧：按剧名展开所有集
-      const repId = token.slice(1);
-      const data = videoOf(repId);
-      const found = seriesInfo(data.title);
-      const root = found ? found.root : clean(data.title);
-      const eps = (readSeries(token) || probeSeries(repId, root)).slice()
-        .sort(function (a, b) { return a.ep - b.ep; });
-      const first = eps.length ? videoOf(eps[0].id) : data;
-      const drama = toDrama(first, true);
-      const chapters = eps.map(function (e) {
-        return {
-          id: host.chapterId('v' + e.id, String(e.ep)),
-          source: host.source,
-          title: e.title,
-          currentEpisode: e.ep,
-          pageUrl: SITE + '/media/posts/' + encodeURIComponent(e.id),
-        };
-      });
-      drama.title = root;
-      drama.name = root;
-      drama.serial = token;
-      drama.totalEpisode = chapters.length;
-      drama.episodeCount = chapters.length;
-      drama.sourceId = token;
-      drama.id = host.dramaId(token);
-      return { drama: drama, chapters: chapters };
-    }
+    if (/^s\d+$/.test(token)) return detailOfMerged(token);
     const isVideo = /^v\d+$/.test(token);
     const id = isVideo ? token.slice(1) : token;
     if (!id) throw new Error('2048 缺少帖子编号');
