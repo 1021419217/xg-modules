@@ -750,6 +750,21 @@
         "manifest.json": "c1a346377ed14f27d673726f7793ce635ecfda7e03893591cdbaa1cc87d9e791",
         "main.js": "d33b725974a75a0ce47c1c1bd9448a930cf20c76cfee8f651ddeed9b09c206b0"
       }
+    },
+    {
+      "id": "18jtv",
+      "name": "18J.TV",
+      "version": "1.0.5",
+      "description": "18J.TV：榜单/分类、搜索、剧集选集、m3u8 播放。由阅读书源转换。域名池 18td.life / 18j.tv 双镜像自动切换（均实测详情页正常）。",
+      "api": 1,
+      "adult": true,
+      "repo": "1021419217/xg-modules",
+      "tag": "v1.0.124",
+      "path": "modules/18jtv",
+      "sha256": {
+        "manifest.json": "0653e0bb1f88ac8a987e9bd1a175a01037778e6ef94c4256ad9705559c136b70",
+        "main.js": "25a9385282ef4ec8df5009c22971c552982d0b41853136c367595ce56e08333b"
+      }
     }
   ]
 }
