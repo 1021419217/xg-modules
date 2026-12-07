@@ -1,0 +1,245 @@
+// 2048 核基地 —— 纯接口站（Vue SPA），域名池频繁更换。
+//
+// 数据：/api/v1/posts（列表 · 分类 · 搜索）、/api/v1/posts/{id}（详情）
+// 播放：posts 里的 videoUrl 指向 CDN 上的 **加密** m3u8，直接请求一律 403；
+//       必须经 {decodeBase}?path=<相对路径> 换回带 auth_key 签名的真实播放列表，
+//       列表里的 #EXT-X-KEY 指向 /api/resource-pool/m3u8/enc/key（16 字节 AES key）。
+// 封面：服务端只加密前 100 字节（XOR 密钥 "2020-zq3-888"），图片本身会被打乱；
+//       这里不自己解二进制，改走 /api/v1/image/proxy?path=&size=original 让服务端还原。
+// 域名：API 基址在首页入口 chunk 的 baseURL 里，解码基址在懒加载的
+//       videoPlayback-*.js 里 —— 两者都随机、会变，只能每次现取（缓存 30 分钟）。
+
+const SITE = 'https://2048ai1.com';
+const UA =
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
+const REFERER = SITE + '/';
+const ENDPOINT_TTL = 30 * 60 * 1000;
+const POST_TTL = 10 * 60 * 1000;
+
+// video 类型的分类走 /api/v1/media，需要登录；游客只能看 post 类。
+// 所以分类只列实测有数据的这两组，外加「最新」（全部帖子）。
+const CATEGORIES = [
+  { id: 'latest', name: '最新' },
+  { id: '26', name: '每日吃瓜' },
+  { id: '3', name: '交友闲谈' },
+];
+
+function clean(value) {
+  return String(value == null ? '' : value)
+    .replace(/<[^>]*>/g, '')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&nbsp;/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function request(path, referer, accept) {
+  const url = path.indexOf('http') === 0 ? path : SITE + path;
+  let response = null;
+  try {
+    response = host.fetch({
+      method: 'GET',
+      url: url,
+      headers: {
+        'User-Agent': UA,
+        Accept: accept || '*/*',
+        'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
+        Referer: referer || REFERER,
+        Origin: SITE,
+      },
+      anyStatus: true,
+      followRedirects: true,
+      timeoutMs: 20000,
+    });
+  } catch (error) {
+    throw new Error('2048 连接失败：' + String((error && error.message) || error));
+  }
+  const status = response.status || 0;
+  if (status < 200 || status >= 300) {
+    throw new Error('2048 返回 HTTP ' + status + '（' + url.slice(0, 110) + '）');
+  }
+  return { text: response.body || '', url: response.url || url };
+}
+
+// API 基址 + 解码基址。站点换域名后旧值会失效，所以带 TTL 且失败时清缓存重取。
+function endpoints(force) {
+  if (!force) {
+    try {
+      const cached = JSON.parse(host.cacheGet('ep') || 'null');
+      if (cached && cached.api && cached.exp > Date.now()) return cached;
+    } catch (_) {}
+  }
+  const home = request(SITE + '/media/').text;
+  const bundlePath = (home.match(/\/assets\/index-[A-Za-z0-9_-]+\.js/) || [])[0];
+  if (!bundlePath) throw new Error('2048 首页结构变化：找不到入口脚本');
+  const bundle = request(SITE + bundlePath).text;
+  const api = (bundle.match(/baseURL:"(https:\/\/[^"]+\/api\/v1)"/) || [])[1];
+  if (!api) throw new Error('2048 接口地址解析失败：入口脚本里没有 baseURL');
+  let decode = '';
+  const chunk = (bundle.match(/"assets\/videoPlayback-[A-Za-z0-9_-]+\.js"/) || [])[0];
+  if (chunk) {
+    const player = request(SITE + '/' + chunk.replace(/"/g, '')).text;
+    decode =
+      (player.match(/(https:\/\/[^"]+\/api\/resource-pool\/m3u8\/decode\/by\/path)/) || [])[1] || '';
+  }
+  const found = { api: api, decode: decode, exp: Date.now() + ENDPOINT_TTL };
+  host.cacheSet('ep', JSON.stringify(found));
+  return found;
+}
+
+function api(path) {
+  let data = null;
+  try {
+    data = JSON.parse(request(endpoints().api + path, REFERER, 'application/json').text);
+  } catch (error) {
+    // 域名池换掉时，旧基址通常直接 404/连接失败：强制重取一次再试。
+    data = JSON.parse(request(endpoints(true).api + path, REFERER, 'application/json').text);
+  }
+  if (data && data.code && Number(data.code) !== 200) {
+    throw new Error('2048 接口错误：' + (data.message || data.code));
+  }
+  return (data && data.data) || {};
+}
+
+function postOf(id, force) {
+  const key = 'p:' + id;
+  if (!force) {
+    try {
+      const cached = JSON.parse(host.cacheGet(key) || 'null');
+      if (cached && cached.exp > Date.now()) return cached.data;
+    } catch (_) {}
+  }
+  const data = api('/posts/' + encodeURIComponent(id));
+  if (data && data.id) host.cacheSet(key, JSON.stringify({ data: data, exp: Date.now() + POST_TTL }));
+  return data;
+}
+
+// 封面：https://cdn/jhimage/xx/yy.jpg → {api}/image/proxy?path=jhimage/xx/yy.jpg
+function coverOf(raw) {
+  const match = String(raw || '').match(/^https?:\/\/[^/]+(\/.*)$/);
+  if (!match) return '';
+  const relative = match[1].replace(/^\//, '');
+  try {
+    return endpoints().api + '/image/proxy?path=' + encodeURIComponent(relative) + '&size=original';
+  } catch (_) {
+    return '';
+  }
+}
+
+function mediaPath(raw) {
+  const match = String(raw || '').match(/^https?:\/\/[^/]+(\/.*)$/);
+  return match ? match[1].replace(/^\//, '') : String(raw || '');
+}
+
+function toDrama(item) {
+  const id = String(item.id || '');
+  const title = clean(item.title || '') || '2048 视频';
+  const category = clean(item.categoryName || '');
+  const published = String(item.publishedAt || '');
+  return {
+    id: host.dramaId(id),
+    source: host.source,
+    sourceId: id,
+    title: title,
+    name: title,
+    desc: clean(item.content || '').slice(0, 140),
+    intro: clean(item.content || ''),
+    cover: coverOf(item.coverUrl),
+    totalEpisode: 1,
+    episodeCount: 1,
+    remark: category,
+    tags: category ? [category] : [],
+    onlineDate: /^\d{4}-\d{2}-\d{2}/.test(published) ? published.slice(0, 10) : '',
+    serial: id,
+  };
+}
+
+function pageOf(page, category, query) {
+  const current = Math.max(1, Number(page || 1));
+  const params = ['page=' + current];
+  if (category && category !== 'latest' && /^\d+$/.test(String(category))) {
+    params.push('categoryId=' + category);
+  }
+  if (query != null && String(query).trim() !== '') {
+    params.push('q=' + encodeURIComponent(String(query).trim()));
+  }
+  const data = api('/posts?' + params.join('&'));
+  const items = (data.items || []).map(toDrama);
+  const totalPages = Number(data.totalPages || 1);
+  return { items: items, hasMore: items.length > 0 && current < totalPages };
+}
+
+module.exports = {
+  validCategory(category) {
+    return (
+      !category ||
+      CATEGORIES.some(function (entry) {
+        return entry.id === category;
+      })
+    );
+  },
+
+  categories() {
+    return CATEGORIES.map(function (entry) {
+      return { id: entry.id, name: entry.name };
+    });
+  },
+
+  catalogPage(page, category) {
+    return pageOf(page, category, null);
+  },
+
+  search(page, query) {
+    const keyword = clean(query || '');
+    if (keyword === '') return { items: [], hasMore: false };
+    try {
+      return pageOf(page, null, keyword);
+    } catch (error) {
+      return {
+        items: [],
+        hasMore: false,
+        warning: '搜索失败：' + String((error && error.message) || error),
+      };
+    }
+  },
+
+  detail(sourceId) {
+    const id = String(sourceId || '').split(':').pop();
+    if (!id) throw new Error('2048 缺少帖子编号');
+    const data = postOf(id);
+    const drama = toDrama(data);
+    return {
+      drama: drama,
+      chapters: [
+        {
+          id: host.chapterId(id, '1'),
+          source: host.source,
+          title: '正片',
+          currentEpisode: 1,
+          pageUrl: SITE + '/media/posts/' + encodeURIComponent(id),
+        },
+      ],
+    };
+  },
+
+  resolveMedia(task) {
+    const chapter = task.chapter || {};
+    const raw = String(chapter.id || task.dramaId || task.sourceId || '');
+    const parts = raw.split(':');
+    const id = (parts.length >= 2 ? parts[1] : raw).trim();
+    if (!id) throw new Error('2048 缺少帖子编号');
+    const data = postOf(id);
+    const video = String(data.videoUrl || '');
+    if (video === '') throw new Error('这条帖子没有视频');
+    const found = endpoints();
+    if (!found.decode) throw new Error('2048 解码地址未找到（播放器脚本结构可能变了）');
+    const url = found.decode + '?path=' + encodeURIComponent(mediaPath(video));
+    // decode 返回的是标准 m3u8（含 #EXT-X-KEY 与已签名的 .ts），
+    // 交给本地代理去取；分片与 key 都不需要额外 header。
+    return { url: url, referer: REFERER, quality: 1080 };
+  },
+};
