@@ -769,16 +769,16 @@
     {
       "id": "mg2048",
       "name": "2048核基地",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "description": "2048 核基地（麻豆 AI · 吃瓜帖）。纯接口站：帖子列表/分类/搜索，详情带 m3u8；原始播放列表是加密的，经 resource-pool/m3u8/decode 换取带 auth_key 签名的真实列表；封面同样加密（前 100 字节 XOR），统一走服务端 image/proxy 解。站点换域名频繁，API 基址与解码基址每次从首页入口脚本和播放器 chunk 里现取，缓存 30 分钟，换域名后自动跟上。",
       "api": 1,
       "adult": true,
       "repo": "1021419217/xg-modules",
-      "tag": "v1.0.125",
+      "tag": "v1.0.126",
       "path": "modules/mg2048",
       "sha256": {
-        "manifest.json": "cbd4c97833aaa60e4cb48aac6343e3e067c547088a91ed72bde369cae6d72fd6",
-        "main.js": "7e2d7315a053a1949160c4444b6d1da7ae7c5749c6e07e7746282987bb1a1319"
+        "manifest.json": "7f73dcefe041d6f82294c288095a156c4509a188730429cc755c752940c43538",
+        "main.js": "1c62421ab5c59f5983fc7adf740d94be6cfdd6bbce4c4beb030f1a4a602fe8e0"
       }
     }
   ]
