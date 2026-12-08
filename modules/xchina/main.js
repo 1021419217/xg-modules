@@ -69,6 +69,15 @@ function get(path, referer) {
 
 // 卡片：<a href="/video/{id}"><span class="ph"><img src="…/cover/{id}.webp" alt="标题">
 //        <span class="cover-pill">58:51</span></span><span class="line-clamp-2">标题</span></a>
+// 站点分页控件在「还有下一页」时输出 rel="next"，到最后一页就消失
+// （实测 cn/1、cn/560 有、cn/561 及越界页没有；data-page-next 在最后一页仍在，
+//  不能用它）。越界页而搜索/分类翻过末页时，站点会 301 回首页或返回最后一页的
+// 重复内容。所以用 rel="next" 判断是否继续翻页：没有就停，避免 App 拿着重复
+// 内容无限加载、累积请求触发 HTTP 429（429 又被错误提示成「要人机验证」）。
+function hasNextPage(html) {
+  return String(html || '').indexOf('rel="next"') >= 0;
+}
+
 function parseCards(html) {
   const out = [];
   const seen = {};
@@ -377,8 +386,11 @@ module.exports = {
 
   catalogPage(page, category) {
     if (!this.validCategory(category)) throw new Error('没有分类 ' + category);
-    const items = parseCards(get(listPath(category, page))).map(toDrama);
-    return { items: items, hasMore: items.length >= 12 };
+    const html = get(listPath(category, page));
+    const items = parseCards(html).map(toDrama);
+    // 用 rel="next" 判断有没有下一页：越界页站点会返回最后一页的重复内容，
+    // 只看条数（14≥12）会永远为真，导致无限加载并触发 429。
+    return { items: items, hasMore: items.length > 0 && hasNextPage(html) };
   },
 
   search(page, query) {
@@ -387,7 +399,11 @@ module.exports = {
     const n = Number(page || 1) < 1 ? 1 : Number(page || 1);
     const html = get('/search?q=' + encodeURIComponent(kw) + '&type=video&page=' + n);
     const items = parseCards(html).map(toDrama);
-    return { items: items, hasMore: items.length >= 12 };
+    // 关键：站点只有 1 页结果时，page>1 会被 301 重定向回第 1 页（内容完全重复），
+    // 旧版用 items.length>=12 判断「还有更多」——1 页就 19 条，永远为真 →
+    // App 无限加载重复页，累积请求最终触发 HTTP 429（错误提示又被说成「要人机验证」）。
+    // 改为用 rel="next"（站点最后一页会移除它）判断是否还有下一页。
+    return { items: items, hasMore: items.length > 0 && hasNextPage(html) };
   },
 
   // 作者（模特）全部作品：/model/{slug}，翻页先试 ?page=N，再试 /N
@@ -421,7 +437,7 @@ module.exports = {
           const html = get(url);
           let items = pack(parseCards(html), base);
           if (!items.length) items = pack(parseLooseCards(html), base);
-          if (items.length) return { items: items, hasMore: items.length >= 12 };
+          if (items.length) return { items: items, hasMore: hasNextPage(html) };
         } catch (e) {
           host.log('xChina作者页失败(' + url.replace(SITE, '') + '): ' + e.message);
         }
@@ -434,7 +450,8 @@ module.exports = {
         const html = get('/search?q=' + encodeURIComponent(name) + '&type=video&page=1');
         let items = pack(parseCards(html), '');
         if (!items.length) items = pack(parseLooseCards(html), '');
-        if (items.length) return { items: items, hasMore: items.length >= 12, warning: '按作者名搜索' };
+        // 按名字搜索只取第 1 页，翻页判断同搜索。
+        if (items.length) return { items: items, hasMore: hasNextPage(html), warning: '按作者名搜索' };
       } catch (e) {
         host.log('xChina作者名搜索失败: ' + e.message);
       }
