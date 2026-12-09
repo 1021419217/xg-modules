@@ -619,16 +619,16 @@
     {
       "id": "xchina",
       "name": "小黄书 xChina",
-      "version": "1.5.0",
+      "version": "1.6.0",
       "description": "xChina（小黄书）：最新 + 7 个分类（国产/日本AV/中文AV/模特私拍/电影/AI视频/其他）+ 搜索，单集长视频，HLS（AES-128）。1.4.0 分类对齐站点分类页，补上中文AV(/video-series/197)与模特私拍(/video-series/62)；详情解析用 JSON.parse 取 JSON-LD，多演员全列、有模特页的带 id、修正系列/时长/发行。",
       "api": 1,
       "adult": true,
       "repo": "1021419217/xg-modules",
-      "tag": "v1.0.131",
+      "tag": "v1.0.132",
       "path": "modules/xchina",
       "sha256": {
-        "manifest.json": "e7a2f1c90b49035a4c240ffa7ffb05d8f89720286e57a54cf5039813cb2d1828",
-        "main.js": "ace63a5fd54ea08cc22f6877562b2c19050b03ea106a245e9afc63d36d488017"
+        "manifest.json": "f560f848551044ac14f2344da610948d00ad8e9ea93b46440a75e52a4194fb86",
+        "main.js": "feec7f4be1bebf25236edebc04184c1b9c85f4c171d299fb37fa666ad02ab073"
       }
     },
     {
