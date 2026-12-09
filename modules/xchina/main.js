@@ -112,6 +112,27 @@ function listPath(category, page) {
   return n === 1 ? base : base + '/' + n;
 }
 
+// 搜索相关性重排：站点搜索是「全文/标签模糊匹配 + 发布日期倒序」，完全不看标题相关性。
+// 搜「美琳」时，演员名带「美琳」的最新作品排前面，标题精确叫「美琳」的旧片反被沉到最后。
+// 这里做稳定重排：标题含完整关键词的置顶，其余保持站点原顺序（不丢结果、不编造排序）。
+function rankByRelevance(items, keyword) {
+  const kw = String(keyword || '').toLowerCase().replace(/\s+/g, '');
+  if (!kw || items.length < 2) return items;
+  const exact = [], partial = [], rest = [];
+  for (const it of items) {
+    const t = String(it.title || '').toLowerCase().replace(/\s+/g, '');
+    if (t.indexOf(kw) >= 0) exact.push(it);
+    else {
+      // 部分命中：关键词去掉空格后至少有一半字出现在标题里（如「美琳」命中「美」「琳」单字）
+      let hit = 0;
+      for (const ch of kw) if (t.indexOf(ch) >= 0) hit++;
+      if (kw.length >= 2 && hit / kw.length >= 0.5) partial.push(it);
+      else rest.push(it);
+    }
+  }
+  return exact.concat(partial, rest);
+}
+
 // ── 作者（演员 / 模特）抓取 ─────────────────────────────
 // xChina 详情页有两个来源，都不依赖窗口位置，整页扫即可：
 //   ① JSON-LD VideoObject 的 actor：
@@ -398,7 +419,7 @@ module.exports = {
     if (!kw) return { items: [], hasMore: false };
     const n = Number(page || 1) < 1 ? 1 : Number(page || 1);
     const html = get('/search?q=' + encodeURIComponent(kw) + '&type=video&page=' + n);
-    const items = parseCards(html).map(toDrama);
+    const items = rankByRelevance(parseCards(html), kw).map(toDrama);
     // 关键：站点只有 1 页结果时，page>1 会被 301 重定向回第 1 页（内容完全重复），
     // 旧版用 items.length>=12 判断「还有更多」——1 页就 19 条，永远为真 →
     // App 无限加载重复页，累积请求最终触发 HTTP 429（错误提示又被说成「要人机验证」）。
