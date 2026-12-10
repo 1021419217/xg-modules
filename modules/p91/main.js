@@ -266,6 +266,31 @@ function isEmptyShell(html) {
   return !hasPlayer && comments >= 5;
 }
 
+// 站点分页导航在 <div class="pagingnav">...</div> 里，当前页是 <span class="pagingnav">N</span>，
+// 其它页是 <a href="...page=N">N</a>，还有 &laquo;/&raquo; 的上一页/下一页链接。
+//
+// 绝不能用「本页条数 >= 20」猜有没有下一页：91 对冷门词/空结果会 fallback 成一屏
+// 推荐视频，每页都有 20+ 条**不重复**的卡片，一路翻到 page=90 都还有内容，直到
+// page=150 才 403。而站点自己的分页导航在最后一页就不带下一页链接了。
+// 所以这里直接读导航：找到当前页，只要后面还有更大的页码或 &raquo;，才算有下一页。
+// 取不到分页区块时保守返回 false（宁可少翻一页，也不要无限转圈）。
+function hasNextPage(html, currentPage) {
+  const text = String(html || '');
+  const block = text.match(/class=["']pagingnav["'][\s\S]*?<\/div>/i);
+  if (!block) return false;
+  const seg = block[0];
+  const cur = Math.max(1, Number(currentPage) || 1);
+  // 下一页快捷链接 &raquo; / »
+  if (/&raquo;|»/.test(seg)) return true;
+  // 所有 page=N 链接里，只要有 N > 当前页，就算还有下一页
+  const re = /page=(\d+)/g;
+  let m;
+  while ((m = re.exec(seg)) !== null) {
+    if (Number(m[1]) > cur) return true;
+  }
+  return false;
+}
+
 // 登记该 URL，让 App 用验证过的 WebView 重抓并塞进页缓存。
 function askWebView(pageUrl) {
   try {
@@ -942,7 +967,7 @@ module.exports = {
     const html = get(listPath(category, page));
     try { rememberAccountName(html); } catch (e) { /* 不影响列表 */ }
     const items = parseCards(html).map(toDrama);
-    return { items: items, hasMore: items.length >= 20 };
+    return { items: items, hasMore: hasNextPage(html, page) };
   },
 
   search(page, query) {
@@ -950,44 +975,34 @@ module.exports = {
     if (!kw) return { items: [], hasMore: false };
     const n = Number(page || 1) < 1 ? 1 : Number(page || 1);
 
-    // 站点搜索分页直接用 URL 编码的关键词做 search_id，形如
+    // 站点搜索分页直接用 URL 编码的关键词做 search_id：
     //   /search_result.php?search_id=<关键词>&search_type=search_videos&page=N
-    // 曾经试图先从页面里抠一个「5~12 位十六进制 search_id 令牌」再翻页，
-    // 但实测页面里根本没有这种令牌（全是编码后的中文关键词），于是每翻一页
-    // 都要先重抓第 1 页换令牌再抓目标页 = 2 倍请求，翻到深页很容易撞上
-    // Cloudflare 限流返回 403，几十秒累积后触发 Go 的 60s 总超时
-    // （context deadline exceeded），UI 就一直转圈。直接按关键词翻页即可。
-    let maxPage = 60;
-    try {
-      const configured = Number(host.maxPages());
-      if (configured > 0) maxPage = configured;
-    } catch (e) { /* 用默认值 */ }
-    if (n > maxPage) return { items: [], hasMore: false };
-
+    //
+    // 「一直转圈翻不到头」的真正根因（2026-12-10 实测确认）：
+    //   91 对冷门词 / 空结果不会老老实实返回空，而是 fallback 成一屏**推荐视频**
+    //   ——每页 20+ 条、且各页不重复（实测乱词 zzzzqqq 一路翻到 page=90 都有 23 条，
+    //   page=150 才 403）。用「本页条数 >= 20」判断 hasMore 就会永远为真，一路翻到上限。
+    //   而站点自己的分页导航在最后一页就不带下一页链接了（乱词 page=5 时 raquo 消失），
+    //   所以改用 hasNextPage() 读分页导航判断，才是真正翻到头就停。
+    //
+    // 另一个坑：绝不能返回 warning。App 的 drama_feed 里
+    //   _hasMore = page.hasMore || (page.warning 非空)
+    // 只要有 warning 就会把「停止」变成「无限重试同一页」。限流/挑战页一律静默收尾。
     const url = '/search_result.php?search_id=' + encodeURIComponent(kw) +
       '&search_type=search_videos&page=' + n;
     let html = '';
     try {
       html = get(url);
     } catch (error) {
-      // 深页最常见是 Cloudflare 限流 403。把它转成 warning + hasMore:false，
-      // 让 UI 显示一条提示并停止翻页，而不是无限重试同一页、转圈不止。
-      const text = String((error && error.message) || error || '');
-      const limited = /403|429|503|人机验证|验证|频繁|限流/.test(text);
-      return {
-        items: [],
-        hasMore: false,
-        warning: limited
-          ? ('搜索翻页过多，站点暂时要求验证；已保留前面加载的结果，可稍后重试或从更小范围搜索。')
-          : ('搜索第 ' + n + ' 页加载失败：' + text),
-      };
+      // 深页 403/429、超时等一律静默收尾（无 warning），保留前面已加载的结果。
+      return { items: [], hasMore: false };
     }
     // 挑战页（正文被注释、无卡片）也当"翻到头/被限流"处理，正常收尾。
     if (!html || isEmptyShell(html)) {
       return { items: [], hasMore: false };
     }
     const items = parseCards(html).map(toDrama);
-    return { items: items, hasMore: items.length >= 20 };
+    return { items: items, hasMore: hasNextPage(html, n) };
   },
 
   detail(sourceId) {
