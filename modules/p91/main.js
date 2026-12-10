@@ -922,6 +922,17 @@ module.exports = {
     return !category || CATEGORIES.some(function (entry) { return entry.id === category; });
   },
 
+  // 预抓取：返回这个视频详情页要请求的完整 URL（带会话 c= 令牌）。
+  // App 在调 detail/resolve 之前先用那台已验证的 WebView 把这个 URL 抓进页缓存，
+  // 模块的 host.fetch 就会命中缓存、不再走会被 Cloudflare 拦的 Go 客户端。
+  // 这是 iDuanJu「全程用验证过的 WebView 取页」在同步 FFI 架构下的等价实现：
+  // 不依赖「失败后再补抓」的时序赛跑，而是取页前就备好真页面。
+  prefetchUrl(sourceId) {
+    const id = String(sourceId || '').match(/[0-9a-f]{12,32}/);
+    if (!id) return '';
+    return detailUrl(id[0]);
+  },
+
   categories() {
     return CATEGORIES;
   },
