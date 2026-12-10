@@ -950,28 +950,42 @@ module.exports = {
     if (!kw) return { items: [], hasMore: false };
     const n = Number(page || 1) < 1 ? 1 : Number(page || 1);
 
-    const cacheKey = 'search-id:' + kw;
-    let token = '';
-    try { token = String(host.loadState(cacheKey) || ''); } catch (e) { /* 没有状态 */ }
+    // 站点搜索分页直接用 URL 编码的关键词做 search_id，形如
+    //   /search_result.php?search_id=<关键词>&search_type=search_videos&page=N
+    // 曾经试图先从页面里抠一个「5~12 位十六进制 search_id 令牌」再翻页，
+    // 但实测页面里根本没有这种令牌（全是编码后的中文关键词），于是每翻一页
+    // 都要先重抓第 1 页换令牌再抓目标页 = 2 倍请求，翻到深页很容易撞上
+    // Cloudflare 限流返回 403，几十秒累积后触发 Go 的 60s 总超时
+    // （context deadline exceeded），UI 就一直转圈。直接按关键词翻页即可。
+    let maxPage = 60;
+    try {
+      const configured = Number(host.maxPages());
+      if (configured > 0) maxPage = configured;
+    } catch (e) { /* 用默认值 */ }
+    if (n > maxPage) return { items: [], hasMore: false };
 
-    if (n > 1 && token) {
-      const html = get('/search_result.php?search_id=' + encodeURIComponent(token) + '&search_type=search_videos&page=' + n);
-      const items = parseCards(html).map(toDrama);
-      if (items.length) return { items: items, hasMore: items.length >= 20 };
+    const url = '/search_result.php?search_id=' + encodeURIComponent(kw) +
+      '&search_type=search_videos&page=' + n;
+    let html = '';
+    try {
+      html = get(url);
+    } catch (error) {
+      // 深页最常见是 Cloudflare 限流 403。把它转成 warning + hasMore:false，
+      // 让 UI 显示一条提示并停止翻页，而不是无限重试同一页、转圈不止。
+      const text = String((error && error.message) || error || '');
+      const limited = /403|429|503|人机验证|验证|频繁|限流/.test(text);
+      return {
+        items: [],
+        hasMore: false,
+        warning: limited
+          ? ('搜索翻页过多，站点暂时要求验证；已保留前面加载的结果，可稍后重试或从更小范围搜索。')
+          : ('搜索第 ' + n + ' 页加载失败：' + text),
+      };
     }
-
-    // 第 1 页（或令牌失效）：用关键词换令牌
-    const first = get('/search_result.php?search_id=' + encodeURIComponent(kw) + '&search_type=search_videos');
-    const m = first.match(/search_id=([0-9A-Fa-f]{5,12})&/);
-    if (m) {
-      token = m[1];
-      try { host.saveState(cacheKey, token); } catch (e) { /* 忽略 */ }
+    // 挑战页（正文被注释、无卡片）也当"翻到头/被限流"处理，正常收尾。
+    if (!html || isEmptyShell(html)) {
+      return { items: [], hasMore: false };
     }
-    if (n <= 1) {
-      const items = parseCards(first).map(toDrama);
-      return { items: items, hasMore: items.length >= 20 };
-    }
-    const html = get('/search_result.php?search_id=' + encodeURIComponent(token || kw) + '&search_type=search_videos&page=' + n);
     const items = parseCards(html).map(toDrama);
     return { items: items, hasMore: items.length >= 20 };
   },
