@@ -634,16 +634,16 @@
     {
       "id": "xgroovy",
       "name": "XGroovy",
-      "version": "1.0.4",
+      "version": "1.0.5",
       "description": "XGroovy：最新、分类、搜索、模特/频道信息与多清晰度 MP4 播放。",
       "api": 1,
       "adult": true,
       "repo": "1021419217/xg-modules",
-      "tag": "v1.0.82",
+      "tag": "v1.0.140",
       "path": "modules/xgroovy",
       "sha256": {
-        "manifest.json": "a6daf5e54288e1ba9ba977c6e5e5d3056a9b643535b13c7d1b098ff1a981d10a",
-        "main.js": "d7e57b7d2fb95521120e2f6940d456cd2cd446514416b7654c868cffcc4a6017"
+        "manifest.json": "1adf860947094fc8ab9ed5c462a2f3a3d45debe6d839071573112f7c020150cf",
+        "main.js": "54f71c0840633c9b2b256f1a936fd68dccce766738759d63e1ff0ca866b6b726"
       }
     },
     {
