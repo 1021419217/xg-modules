@@ -34,16 +34,16 @@
     {
       "id": "av8d",
       "name": "AV8D",
-      "version": "1.0.10",
+      "version": "1.1.0",
       "description": "AV8D - 免費高畫質AV線上看（有碼/無碼/素人/FC2）。1.0.6：修复搜索——此前 search() 是空实现永远返回空，现对接站点 /search?s={关键词}&page={n}，卡片与分页复用列表解析器，并声明 search 能力；顺带把列表项时长从 desc 改到 durationText（符合字段铁律）。1.0.4：「最新」不再无限加载重复内容。",
       "api": 1,
       "adult": true,
       "repo": "1021419217/xg-modules",
-      "tag": "v1.0.106",
+      "tag": "v1.0.139",
       "path": "modules/av8d",
       "sha256": {
-        "manifest.json": "64cc91ccd5683cdfeb2b39fb2dec982c2c39c2001a5de1d7bb49599535a10ed8",
-        "main.js": "2555c4cedd7b374d9b278f686d7c70b79bbc296e2545068ae0c2bedd57009c48"
+        "manifest.json": "2889462cbd15427beb61ba2fad577c5f1403ba125ddbe2f9d6a5ea903a88fd79",
+        "main.js": "560c5bdd68625fa47d4802c9c3ac6b86fad9ddcef7970bf55b096b86c830738b"
       }
     },
     {
