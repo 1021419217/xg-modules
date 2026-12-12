@@ -484,16 +484,16 @@
     {
       "id": "p91a",
       "name": "91porna",
-      "version": "1.10.1",
+      "version": "1.10.2",
       "description": "91porna：10 个分类 + 搜索，单集长视频，HLS（AES-128）。详情页阶段预取播放列表，点播放零请求。。1.10.0：新增作者/上传者识别与作者二级页。",
       "api": 1,
       "adult": true,
       "repo": "1021419217/xg-modules",
-      "tag": "v1.0.82",
+      "tag": "v1.0.138",
       "path": "modules/p91a",
       "sha256": {
-        "manifest.json": "f8567f5fa82759ce42932a4682bbadc23bcf85d80bae92c2f7cf601edbe44223",
-        "main.js": "eaf9ddb9a801816f62f9abc33dfd1dfb40b60e761be8ab7b3fd000e098e5a40a"
+        "manifest.json": "42e55232aa26f0c6979f51cbee305808e2da9b1c121da7c3197156ef634c8d13",
+        "main.js": "d2289612546db4d25a0071feedf118cadd0fda0a194354f1b4423c36a971f369"
       }
     },
     {
