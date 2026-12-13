@@ -45,13 +45,19 @@ function get(path, referer, allowEmpty) {
   const headers = {};
   for (const k in HEADERS) headers[k] = HEADERS[k];
   headers['Referer'] = referer || SITE + '/';
-  const res = host.fetch({ method: 'GET', url: url, headers: headers });
-  if (res.status === 403) throw new Error('91porny 拦了请求（403）');
+  const request = { method: 'GET', url: url, headers: headers };
   // 站点「无搜索结果」页返回 HTTP 404，但正文是完整的「没有找到相关视频」
-  // 页面（不是错误页）。搜索场景放行这种 404，交给 parseCards 得到空结果；
+  // 空结果页（不是错误页）。必须在这里就声明 anyStatus，让底层把状态码和
+  // 正文一起交回来 —— 否则 Go 层遇到非 2xx 会直接抛错，模块根本没机会判断
+  // 这是否是正当的空结果页（症状：搜索无结果时界面直接报「HTTP 404」）。
+  if (allowEmpty) request.anyStatus = true;
+  const res = host.fetch(request);
+  if (res.blocked) throw new Error('91porny 要求浏览器验证或拒绝了请求');
+  if (res.status === 403) throw new Error('91porny 拦了请求（403）');
+  // 搜索场景放行「404 + 完整空结果页」，交给 parseCards 得到空结果；
   // 其它场景仍按 4xx 报错，避免把真正失效的详情页当空列表。
   if (allowEmpty && res.status === 404 &&
-      /没有找到相关视频|没有找到.*视频|not found/i.test(res.body || '')) {
+      /没有找到相关视频|沒有找到相關視頻|未找到相关内容|没有找到.*视频|not found/i.test(res.body || '')) {
     return res.body || '';
   }
   if (res.status < 200 || res.status >= 400) throw new Error('91porny 返回 HTTP ' + res.status);
