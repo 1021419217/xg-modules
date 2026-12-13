@@ -1,7 +1,9 @@
 const siteBaseUrl = "https://huangguoai.com";
 const userAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6 Mobile/15E148 Safari/604.1";
 const channel = "huangguoai.com";
-const searchPageSize = 20;
+// 2026-12-13 实测：网站搜索页 SSR 每页渲染 32 个结果卡片，API 支持 size=32 并返回全部；
+// 此前写死 20 导致每页少 12 条（用户反馈「搜出来的太少，网站对不上」）。改为 32 与网站一致。
+const searchPageSize = 32;
 const edgeProtocol = "dx150-edge-v1";
 const edgePlayback = "playback";
 const edgeMaxSequence = 16384;
