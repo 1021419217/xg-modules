@@ -122,6 +122,53 @@ function parseCards(html) {
   return out;
 }
 
+// 取一页搜索结果，并区分「正当的空结果页」和「空壳页（挑战/未加载完）」。
+// 空壳页若当成空结果，界面会显示「没有该结果」，多刷几次又冒出来；
+// 抛错让 App 走「搜索失败→去验证→重试」。
+function searchCards(keyword, page) {
+  const body = get('/search?keywords=' + encodeURIComponent(keyword) + '&page=' + page, SITE + '/', true);
+  const items = parseCards(body || '');
+  if (!items.length && !/没有找到相关视频|沒有找到相關視頻|未找到相关内容|没有找到.*视频|not found/i.test(body || '')) {
+    throw new Error('91porny 搜索结果暂不可用，请重试或去验证');
+  }
+  return items;
+}
+
+// 原词 0 条时的降级重搜。
+// 站点搜索是「把整个输入串拿到标题里找连续相同的一段」，不分词，也没有长度
+// 上限（实测 13 字照样能命中）。所以只要差一个字、或中间多一个「与」把整串
+// 连起来，就一条都搜不到。例：搜「出轨人妻与老公语音通话」0 条，但标题写的
+// 是「出轨人妻与老公外音通话」——差一个「语/外」。这时按比例截短（连续子串
+// 越短越容易命中）或去掉虚词，往往能捞回原本想找的那批。
+// 最多再试 3 次，命中即停；降级期间的网络/验证错误直接跳过，不影响原结果。
+function searchWithFallback(keyword, page) {
+  const chars = keyword.split('');
+  const candidates = [];
+  const ratios = [2 / 3, 1 / 2, 1 / 3];
+  for (const ratio of ratios) {
+    const size = Math.max(3, Math.round(chars.length * ratio));
+    if (size >= chars.length) continue;
+    const cut = chars.slice(0, size).join('').trim();
+    if (cut.length >= 3) candidates.push(cut);
+  }
+  const stripped = keyword.replace(/[与和跟及、，,\s]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (stripped && stripped !== keyword && stripped.length >= 3) candidates.push(stripped);
+  const tried = {};
+  tried[keyword] = 1;
+  let attempts = 0;
+  for (const cand of candidates) {
+    if (tried[cand]) continue;
+    tried[cand] = 1;
+    if (attempts >= 3) break;
+    attempts++;
+    try {
+      const items = searchCards(cand, page);
+      if (items.length) return items;
+    } catch (e) { /* 降级途经的失败直接跳过，保留原词的空结果 */ }
+  }
+  return [];
+}
+
 // ── 作者 / 上传者 ──────────────────────────────────────────────
 // 关键教训：详情页里除了「本视频的作者」，还有推荐位、侧栏、其他卡片，
 // 它们同样带作者链接。按「页面里第一个匹配」取会稳定取到站方固定的推荐位，
@@ -422,13 +469,11 @@ module.exports = {
     const kw = clean(query || '');
     if (!kw) return { items: [], hasMore: false };
     const n = Number(page || 1) < 1 ? 1 : Number(page || 1);
-    const body = get('/search?keywords=' + encodeURIComponent(kw) + '&page=' + n, SITE + '/', true);
-    const raw = parseCards(body);
-    // 站点偶发返回空壳页（挑战/未加载完）：既没有卡片，也不是正当的
-    // 「没有找到相关视频」空结果页。此时若当成空结果，界面会显示
-    // 「没有该结果」，多刷几次又冒出来。抛错让 App 走「搜索失败→去验证→重试」。
-    if (!raw.length && !/没有找到相关视频|未找到相关内容|沒有找到相關視頻|not found/i.test(body || '')) {
-      throw new Error('91porny 搜索结果暂不可用，请重试或去验证');
+    let raw = searchCards(kw, n);
+    // 只有第 1 页才降级（本站搜索本身不分页），且短词不降级——太短的词
+    // 再截就没意义了，还会搜出一堆不相关。
+    if (!raw.length && n === 1 && kw.split('').length >= 5) {
+      raw = searchWithFallback(kw, n);
     }
     for (const it of raw) {
       try { host.cacheSet('card:' + it.sourceId, JSON.stringify({ title: it.title, cover: it.cover, duration: it.duration || '' }), 30 * 60 * 1000); } catch (e) { /* 忽略 */ }
