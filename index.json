@@ -499,16 +499,16 @@
     {
       "id": "p91y",
       "name": "九色 91porny",
-      "version": "1.2.4",
+      "version": "1.2.5",
       "description": "91porny（九色）：精品/蝌蚪/SWAG/麻豆 4 个分类 + 搜索。HLS 与 MP4 都支持（MP4 自动包成 HLS），详情页预取，点播放零请求。。1.2.2：修复搜索无结果时误报 HTTP 404（站点用 404 返回正常空结果页，现在正确显示「没有找到」）。",
       "api": 1,
       "adult": true,
       "repo": "1021419217/xg-modules",
-      "tag": "v1.0.145",
+      "tag": "v1.0.146",
       "path": "modules/p91y",
       "sha256": {
-        "manifest.json": "bb99bc8ee692be66bf53309ba3f088a14ffb751ba40880abf4045ab639da8485",
-        "main.js": "6403bca81092aee55813aad72af231cba5d6101a9e55a11d6b61fd40fee8dfba"
+        "manifest.json": "b0f4d734186c17b4f7e8595367de12349eaf47b722f13ba1b8ca88abceb2e3b0",
+        "main.js": "664eca66c877db6bf7b053359d23b3728a31491d8974985d960c160357c1c6d0"
       }
     },
     {
