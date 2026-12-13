@@ -314,8 +314,23 @@ function parseAuthor(html, key) {
     }
   }
 
-  // ③ 信息区内投票：出现两次以上才认（出现一次的很可能只是推荐位擦边）
-  const inRegion = voteAuthor(authorCandidates(region));
+  // ③ 信息区内投票。
+  // 关键：信息区是「本条视频自己的信息块」（已在 相关视频/留言 之前截断），
+  // 里面通常只会出现本条作者。所以「区内只有一个作者」就足够认定，不必要求
+  // 出现两次 —— 否则会落到下面的全页投票，被推荐位里高频的合集作者压过去。
+  // 实例：本条作者 nulixuexi 在信息区只出现 1 次，而推荐位的「九色国产」全页
+  // 出现 24 次，全页投票必然选错，界面就显示成「九色国产」。
+  const regionCands = authorCandidates(region);
+  const regionKeys = {};
+  for (const a of regionCands) {
+    const k = String(a.authorId || a.author).toLowerCase();
+    if (k) regionKeys[k] = 1;
+  }
+  if (Object.keys(regionKeys).length === 1) {
+    const only = regionCands[0];
+    if (!authorHistoryLooksBroken(key, only)) return only;
+  }
+  const inRegion = voteAuthor(regionCands);
   if (inRegion.best && inRegion.best.n >= 2) {
     if (authorHistoryLooksBroken(key, inRegion.best.info)) return null;
     return inRegion.best.info;
@@ -397,7 +412,18 @@ function mp4DurationMs(html) {
 
 // 详情页时长（铁律：时长统一给 durationText，界面才读得到）
 // 站上三种写法都要认：content="3397"（秒）、content="00:02:18"、JSON-LD "PT56M37S"。
+// 注意：JSON-LD 的 ISO 8601（PT12M18S）精确到秒，必须优先；video:duration 在
+// 部分页面单位是「分钟」（实测 content="12" 实为 12 分 18 秒），直接当秒会把
+// 12 分钟的视频显示成 00:12。所以 ISO 全页只出现一次时才采信它。
 function durationSecondsOf(html) {
+  const isoAll = html.match(/"duration"\s*:\s*"PT[^"]*"/g) || [];
+  if (isoAll.length === 1) {
+    const iso = isoAll[0].match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/);
+    if (iso) {
+      const sec = Number(iso[1] || 0) * 3600 + Number(iso[2] || 0) * 60 + Number(iso[3] || 0);
+      if (sec > 0) return sec;
+    }
+  }
   const m = html.match(/property="video:duration"[^>]*content="([^"]+)"/);
   if (m) {
     const raw = String(m[1]).trim();
@@ -409,8 +435,6 @@ function durationSecondsOf(html) {
         : parts[0] * 60 + parts[1];
     }
   }
-  const iso = html.match(/"duration"\s*:\s*"PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?"/);
-  if (iso) return Number(iso[1] || 0) * 3600 + Number(iso[2] || 0) * 60 + Number(iso[3] || 0);
   return 0;
 }
 
