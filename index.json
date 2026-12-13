@@ -124,16 +124,16 @@
     {
       "id": "crdj",
       "name": "91短剧",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "description": "短剧 · 在线搜索",
       "api": 1,
       "adult": true,
       "repo": "1021419217/xg-modules",
-      "tag": "v1.0.82",
+      "tag": "v1.0.143",
       "path": "modules/crdj",
       "sha256": {
-        "manifest.json": "aeb7725f9292dc90f1f9b220f8d3d1bd10b959edf2750f5805bbbf124aaf5b8e",
-        "main.js": "2d4f47cc5b0b0dfa2278c3098089146cff2c1072e707f68856d45ef869efea66"
+        "manifest.json": "378ea3df91f675ba9f84648046286be5909098b09610bf73e86e94707140cb18",
+        "main.js": "f3563ac00c4096942fcb5c9bfea8ad86c82e445862445b48c117508e8189e0dc"
       }
     },
     {
