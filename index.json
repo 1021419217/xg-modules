@@ -694,16 +694,16 @@
     {
       "id": "yesheai",
       "name": "夜社",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "description": "短剧 · 在线搜索",
       "api": 1,
       "adult": true,
       "repo": "1021419217/xg-modules",
-      "tag": "v1.0.82",
+      "tag": "v1.0.144",
       "path": "modules/yesheai",
       "sha256": {
-        "manifest.json": "79a239ccf55f3e4443da9023551bb0a883932ecbdc2e3b9faf247565db47715d",
-        "main.js": "3753374bcfe8f9b7130d1597182214099fb7c9b2df088cd0ac99f5c8a64478e6"
+        "manifest.json": "f20fdc06d9a9a1d7c537ec110067fea195f4fe722ef767e5696c3e9c761cbefa",
+        "main.js": "9671adefb25fcca34ffb79614d8b8cfd3b0a03dd3eb64022b83a79040dfde612"
       }
     },
     {
