@@ -256,12 +256,29 @@ function resolveUrl(base, ref) {
   return resolved.replace(/^http:/, "https:");
 }
 
-/// 站点封面 URL 带 2 小时时效的 auth_key 签名。App 会缓存剧集数据，
-/// 超过时效后签名失效、图片加载失败变成灰色占位（用户反馈「部分封面不显示」）。
-/// 实测 pic.qnlycc.cn 去掉签名仍可正常返回图片，剥掉 query 让缓存长期有效。
+/// 封面图归一化（2026-12-13 实测，与 91porna 同款图片服务）：
+/// 站点 API 返回的封面是 pic.hfdqcn.cn 上的加密图（content-type: binary/octet-stream，
+/// 字节是强加密，浏览器 <img> 和 App 都显示不了），真实浏览器靠前端 JS 把图片基址
+/// 换成 new2.hfdqcn.cn、并在原路径后追加 .webp 才拿到明文图。
+/// 抓包实证：浏览器首页 24 条图片请求里 17 条是 new2.hfdqcn.cn/<原路径>.webp，仅 1 条 pic。
+/// App 若直接拿到加密地址会解码失败 → 触发超时 + 串行 repair 重试 → 封面加载特别慢。
+/// 这里在模块侧就转换成浏览器同款明文地址，App 拿到即可秒显；同时剥掉 2 小时时效的
+/// auth_key 签名，避免 App 缓存剧集数据过期后图片失效。
 function stableCover(raw) {
   const address = parseAddress(raw);
-  if (!address || !address.hostname || address.query === "") return raw;
+  if (!address || !address.hostname) return raw;
+  const host = address.hostname.toLowerCase();
+  const path = address.path || "";
+  // 只有 hfdqcn 图片域名需要转换；已是 new2 的直接用。
+  if (host.indexOf("hfdqcn.cn") >= 0 && host !== "new2.hfdqcn.cn") {
+    // 转换服务要求「保留原扩展名再追加 .webp」：pic/x.jpg → new2/x.jpg.webp。
+    // 直接替换成 x.webp 会 404（实测）。
+    if (/\.(webp|jpeg|jpg|png|gif)$/i.test(path)) {
+      return address.scheme + "://new2.hfdqcn.cn" + path + ".webp";
+    }
+  }
+  // 其它域名：剥掉 auth_key 查询串让缓存长期有效。
+  if (address.query === "") return raw;
   return address.scheme + "://" + address.host + address.path;
 }
 
