@@ -67,6 +67,9 @@ function get(path, referer, allowEmpty) {
 function parseCards(html) {
   const out = [];
   const seen = {};
+  // 同一视频在站点挂多个 code（同标题、不同 hash）会重复显示，
+  // 所以除了按 code 去重，再按标题去重（保留先出现的那个 code）。
+  const seenTitle = {};
   const parts = html.split(/<div class="video-elem[^"]*">/);
   for (let i = 1; i < parts.length; i++) {
     const seg = parts[i];
@@ -82,8 +85,14 @@ function parseCards(html) {
     const titleM = seg.match(/<a[^>]*class="title[^"]*"[^>]*>([\s\S]*?)<\/a>/);
     let title = titleM ? clean(titleM[1]) : '';
     if (!title) continue;
+    // 站点偶尔把「视频正在转码」这类占位卡混进结果，不是真视频，跳过。
+    if (/正在转码|转码中|轉碼中|正在處理|处理中|processing|transcod/i.test(title)) continue;
+    // 同标题不同 code 是同一部片，只保留先出现的一条。
+    const titleKey = title.toLowerCase();
+    if (seenTitle[titleKey]) continue;
 
     seen[code] = 1;
+    seenTitle[titleKey] = 1;
     // 封面有两种写法：
     //   精品/蝌蚪类：<div class="img" style="background-image: url('https://…png')">
     //   高清类    ：<img class="img" src="//int.ucloud165.xyz/thumb/….jpg">
@@ -407,7 +416,14 @@ module.exports = {
     const kw = clean(query || '');
     if (!kw) return { items: [], hasMore: false };
     const n = Number(page || 1) < 1 ? 1 : Number(page || 1);
-    const raw = parseCards(get('/search?keywords=' + encodeURIComponent(kw) + '&page=' + n, SITE + '/', true));
+    const body = get('/search?keywords=' + encodeURIComponent(kw) + '&page=' + n, SITE + '/', true);
+    const raw = parseCards(body);
+    // 站点偶发返回空壳页（挑战/未加载完）：既没有卡片，也不是正当的
+    // 「没有找到相关视频」空结果页。此时若当成空结果，界面会显示
+    // 「没有该结果」，多刷几次又冒出来。抛错让 App 走「搜索失败→去验证→重试」。
+    if (!raw.length && !/没有找到相关视频|未找到相关内容|沒有找到相關視頻|not found/i.test(body || '')) {
+      throw new Error('91porny 搜索结果暂不可用，请重试或去验证');
+    }
     for (const it of raw) {
       try { host.cacheSet('card:' + it.sourceId, JSON.stringify({ title: it.title, cover: it.cover, duration: it.duration || '' }), 30 * 60 * 1000); } catch (e) { /* 忽略 */ }
     }
@@ -415,21 +431,23 @@ module.exports = {
   },
 
 
-  // App 点「作者」时调用。这个站没有独立作者主页，用作者名站内搜索，
-  // 结果里回填作者字段，方便在二级页继续点。
+  // App 点「作者」时调用。站点有真实作者主页 /author/{名字}，必须抓它，
+  // 不能用作者名去 /search 全文搜索——搜索命中的是「标题里恰好带这个名字」
+  // 的杂片，不是该作者的作品（表现就是点进作者看到一堆不相干的视频）。
   author(authorId, authorName, page) {
     const kw = clean(authorName || '') || String(authorId || '').trim();
     if (!kw) return { items: [], hasMore: false, warning: '缺少作者信息' };
     const n = Number(page || 1) < 1 ? 1 : Number(page || 1);
     try {
-      const raw = parseCards(get('/search?keywords=' + encodeURIComponent(kw) + '&page=' + n, SITE + '/', true));
+      const raw = parseCards(get('/author/' + encodeURIComponent(kw) + '?page=' + n, SITE + '/'));
       const items = raw.map(function (it) {
         it.author = authorName || kw;
         if (authorId) it.authorId = authorId;
         return toDrama(it);
       });
       if (!items.length) return { items: [], hasMore: false, warning: '沒有搜到該作者的作品' };
-      return { items: items, hasMore: false };
+      // 作者页每页 24 条，满 24 就认为还有下一页。
+      return { items: items, hasMore: raw.length >= 15 };
     } catch (e) {
       return { items: [], hasMore: false, warning: e.message };
     }
