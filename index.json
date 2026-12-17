@@ -167,21 +167,6 @@
       }
     },
     {
-      "id": "hanime1",
-      "name": "Hanime1",
-      "version": "1.0.5",
-      "description": "分类视频 · 在线搜索 · 多清晰度",
-      "api": 1,
-      "adult": true,
-      "repo": "1021419217/xg-modules",
-      "tag": "v1.0.82",
-      "path": "modules/hanime1",
-      "sha256": {
-        "manifest.json": "55db1391836a1190e97e434f45eeaab66d98d3b1dccfee5573e0d987e620562f",
-        "main.js": "efc4f8156f818f5754bfb622a9535973ca7e25af6786b4866a250cd11e890289"
-      }
-    },
-    {
       "id": "hanxiaoquan",
       "name": "韩小圈",
       "version": "1.0.2",
@@ -284,21 +269,6 @@
       "sha256": {
         "manifest.json": "4bb76aeebd544d23f4b97ced16e193320539ccdba865b78c5d0a56fd4dad8b6a",
         "main.js": "dc42ad9738c616649bb510c40e2a8404fe02ce9e26d1f57059bc7520eb3762e6"
-      }
-    },
-    {
-      "id": "huangju",
-      "name": "剧果",
-      "version": "1.0.1",
-      "description": "热门 · 最新 · 分类短剧",
-      "api": 1,
-      "adult": true,
-      "repo": "1021419217/xg-modules",
-      "tag": "v1.0.82",
-      "path": "modules/huangju",
-      "sha256": {
-        "manifest.json": "6a0b6e6a0876be2585a3f165d16b38209794029fa799482e283d7650117c36bf",
-        "main.js": "33dd8316c42f3e0fb34b189c50a6414e983a4b7b4cbe05bbbc8f24d20d6bff5b"
       }
     },
     {
