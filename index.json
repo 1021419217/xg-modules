@@ -197,21 +197,6 @@
       }
     },
     {
-      "id": "hongguo",
-      "name": "红果",
-      "version": "1.0.4",
-      "description": "短剧 · 漫剧 · AI 剧 · 听书",
-      "api": 1,
-      "adult": false,
-      "repo": "1021419217/xg-modules",
-      "tag": "v1.0.82",
-      "path": "modules/hongguo",
-      "sha256": {
-        "manifest.json": "2828dcb8225eaf13fefe9fd8045753a4ff36f6c67b134dd1865bb7b7ff1e74fe",
-        "main.js": "66a7a6d296b274d30f060ec2dfce5e4015be09ae0655eb505f8a348c9612f1d1"
-      }
-    },
-    {
       "id": "hscangku",
       "name": "黄色仓库",
       "version": "1.2.6",
