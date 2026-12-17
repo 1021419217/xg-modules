@@ -385,6 +385,35 @@ module.exports = {
     return pick.url || pick.fallback || '';
   },
 
+  // 从解密后的 sources 挑出所有可用的 h264 单档（每档一条独立 m3u8）。
+  // 站点 standard.h264 数组自带 144/240/480/720/1080/2160p 每档 URL，
+  // 直接用单档可以避免播放器打开 master 后跑 ABR 探测：
+  //   - 起播要等带宽探测，高码率档（4K）首帧慢；
+  //   - 拖动进度会重新选档并预缓冲对应分片，卡顿明显。
+  // 返回按画质从高到低排序的 [{ url, referer, quality }]。
+  _tierList(sources, referer) {
+    const std = (sources && sources.standard && sources.standard.h264) || [];
+    const list = [];
+    for (const entry of std) {
+      const url = String((entry && entry.url) || '');
+      const label = String((entry && (entry.quality || entry.label)) || '');
+      if (!url || label === 'auto') continue;
+      const m = label.match(/(\d+)\s*p/i);
+      const height = m ? Number(m[1]) : 0;
+      if (!height || url.indexOf('.m3u8') < 0) continue;
+      list.push({ url: url, referer: referer || SITE + '/', quality: height });
+    }
+    list.sort((a, b) => b.quality - a.quality);
+    // 同一画质去重
+    const seen = {}, unique = [];
+    for (const item of list) {
+      if (seen[item.quality] || seen[item.url]) continue;
+      seen[item.quality] = 1; seen[item.url] = 1;
+      unique.push(item);
+    }
+    return unique;
+  },
+
   resolveMedia(task) {
     let key = '';
     const fromDrama = String((task && task.dramaId) || '').split(':');
@@ -412,8 +441,25 @@ module.exports = {
     const sources = this._sources(pack);
     const master = this._masterUrl(sources);
     if (!master) throw new Error('xHamster 解密后没有可用的 HLS 地址');
-    const media = host.prepareWebMedia({ url: master, referer: pageUrl, quality: 1080 }, 'xHamster');
-    if (media) media.durationMs = media.durationMs || pack.durationMs || 0;
-    return media;
+
+    // 优化：不再把 master 多码率列表直接交给播放器。master 会让 mpv 先跑
+    // ABR 带宽探测才起播，高码率档（4K）首帧慢；拖动进度还会重新选档、预缓冲
+    // 分片，表现为「有的视频慢、拖动缓冲慢」。改用站点自带的单档 m3u8：
+    // 每档都是独立列表，打开即用，不探测；封顶 1080p（手机屏幕用不到 2160p，
+    // 且高码率反而拖慢缓冲），其余档放进 variants 供画质菜单切换。
+    const tiers = this._tierList(sources, pageUrl).filter((t) => t.quality <= 1080);
+    if (tiers.length) {
+      const primary = tiers[0];
+      const media = host.prepareWebMedia({ url: primary.url, referer: pageUrl, quality: primary.quality }, 'xHamster');
+      if (media && media.playlist) {
+        media.durationMs = media.durationMs || pack.durationMs || 0;
+        media.variants = tiers.slice(1);
+        return media;
+      }
+    }
+    // 单档取不到时退回 master，至少保证能播。
+    const fallback = host.prepareWebMedia({ url: master, referer: pageUrl, quality: 1080 }, 'xHamster');
+    if (fallback) fallback.durationMs = fallback.durationMs || pack.durationMs || 0;
+    return fallback;
   },
 };
