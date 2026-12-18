@@ -544,16 +544,16 @@
     {
       "id": "whostv",
       "name": "whos.tv",
-      "version": "1.0.5",
+      "version": "1.0.6",
       "description": "whos.tv（原 bad.news）- 日本AV在線看，含排行榜",
       "api": 1,
       "adult": true,
       "repo": "1021419217/xg-modules",
-      "tag": "v1.0.162",
+      "tag": "v1.0.163",
       "path": "modules/whostv",
       "sha256": {
-        "manifest.json": "2d12d64eee4e3436b9fe51af51d962711d95ad5cbd80dc54712b1302ab026dd6",
-        "main.js": "c2df347b8bca5f7f741a7e6a13cd8f753095e0f34f789e7ead2c1da10f58cd0d"
+        "manifest.json": "33f58143f521e0c56262d06ddb10b90a5cffe48ab8a65420a53e6bfd0ac6b275",
+        "main.js": "b150c57451b2238484ac4a61a3ea8bd54a1e832df5e1f374ead2afae37e4b148"
       }
     },
     {
