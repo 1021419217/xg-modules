@@ -244,16 +244,16 @@
     {
       "id": "huangguoai",
       "name": "黄果 AI",
-      "version": "1.0.9",
+      "version": "1.1.0",
       "description": "AI 短剧：官方 2 个在用分类 + 官网热门标签；按站点默认热度排序避免各分类内容重复；封面去掉时效签名防止缓存过期不显示。",
       "api": 1,
       "adult": true,
       "repo": "1021419217/xg-modules",
-      "tag": "v1.0.142",
+      "tag": "v1.0.152",
       "path": "modules/huangguoai",
       "sha256": {
-        "manifest.json": "4bb76aeebd544d23f4b97ced16e193320539ccdba865b78c5d0a56fd4dad8b6a",
-        "main.js": "dc42ad9738c616649bb510c40e2a8404fe02ce9e26d1f57059bc7520eb3762e6"
+        "manifest.json": "94cfab95c408a6ccbb29dfac5a1c84fa78e7c5318bf35360d85be854b19e6925",
+        "main.js": "565030bce048789858441f2bd2088e07c9ab2ededc3dddf98c311dfe1f7e4b26"
       }
     },
     {
