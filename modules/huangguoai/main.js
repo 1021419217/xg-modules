@@ -49,26 +49,31 @@ const categories = [
   // 看到「暂时无法加载」。等站点恢复再补回来，不硬造空分类。
   { id: "ai-duanju", name: "AI 短剧" },
   { id: "ai-manju", name: "AI 漫剧" },
-  { id: "tag-xiandai", name: "现代", apiName: "现代" },
-  { id: "tag-dushi", name: "都市", apiName: "都市" },
-  { id: "tag-luanlun", name: "乱伦", apiName: "乱伦" },
-  { id: "tag-dananzhu", name: "大男主", apiName: "大男主" },
-  { id: "tag-shunv", name: "熟女", apiName: "熟女" },
-  { id: "tag-lvmao", name: "绿帽", apiName: "绿帽" },
-  { id: "tag-hougong", name: "后宫", apiName: "后宫" },
-  { id: "tag-muzi", name: "母子", apiName: "母子" },
-  { id: "tag-xitong", name: "系统", apiName: "系统" },
-  { id: "tag-xiaoyuan", name: "校园", apiName: "校园" },
-  { id: "tag-gufeng", name: "古风", apiName: "古风" },
-  { id: "tag-zhichang", name: "职场", apiName: "职场" },
-  { id: "tag-tianchong", name: "甜宠", apiName: "甜宠" },
-  { id: "tag-qihuan", name: "奇幻", apiName: "奇幻" },
-  { id: "tag-nixi", name: "逆袭", apiName: "逆袭" },
-  { id: "tag-naodong", name: "脑洞", apiName: "脑洞" },
-  { id: "tag-danvzhu", name: "大女主", apiName: "大女主" },
-  { id: "tag-ntr", name: "NTR", apiName: "ntr" },
-  { id: "tag-chuanyue", name: "穿越", apiName: "穿越" },
-  { id: "tag-nianxia", name: "年下", apiName: "年下" },
+  // 官网首页「热门标签」20 个（顺序同首页）+ 年下；slug 为官网 /tag/<slug>/ 路径。
+  // 2026-12-19 实测：标签接口 /api/videos/tag/{中文名} 默认排序是站内热榜，
+  // 和官网标签页的「综合(热门优先)」顺序对不上（网页 dushi 首条 2833，接口首条 12），
+  // 所以标签分类也改走官网标签页 SSR 解析，样式与首页/原创保持一致。
+  { id: "tag-dushi", name: "都市", apiName: "都市", slug: "dushi" },
+  { id: "tag-xiandai", name: "现代", apiName: "现代", slug: "xiandai" },
+  { id: "tag-shunv", name: "熟女", apiName: "熟女", slug: "shunv" },
+  { id: "tag-luanlun", name: "乱伦", apiName: "乱伦", slug: "luanlun" },
+  { id: "tag-dananzhu", name: "大男主", apiName: "大男主", slug: "dananzhu" },
+  { id: "tag-lvmao", name: "绿帽", apiName: "绿帽", slug: "lvmao" },
+  { id: "tag-hougong", name: "后宫", apiName: "后宫", slug: "hougong" },
+  { id: "tag-muzi", name: "母子", apiName: "母子", slug: "muzi" },
+  { id: "tag-xiaoyuan", name: "校园", apiName: "校园", slug: "xiaoyuan" },
+  { id: "tag-xitong", name: "系统", apiName: "系统", slug: "xitong" },
+  { id: "tag-qihuan", name: "奇幻", apiName: "奇幻", slug: "qihuan" },
+  { id: "tag-gufeng", name: "古风", apiName: "古风", slug: "gufeng" },
+  { id: "tag-naodong", name: "脑洞", apiName: "脑洞", slug: "naodong" },
+  { id: "tag-ntr", name: "NTR", apiName: "ntr", slug: "ntr" },
+  { id: "tag-tianchong", name: "甜宠", apiName: "甜宠", slug: "tianchong" },
+  { id: "tag-zhichang", name: "职场", apiName: "职场", slug: "zhichang" },
+  { id: "tag-danvzhu", name: "大女主", apiName: "大女主", slug: "danvzhu" },
+  { id: "tag-nixi", name: "逆袭", apiName: "逆袭", slug: "nixi" },
+  { id: "tag-tongxue", name: "同学", apiName: "同学", slug: "tongxue" },
+  { id: "tag-chuanyue", name: "穿越", apiName: "穿越", slug: "chuanyue" },
+  { id: "tag-nianxia", name: "年下", apiName: "年下", slug: "nianxia" },
 ];
 const rankingBoards = {
   "huangguo-hot": { name: "热播榜", path: "hot" },
@@ -578,6 +583,13 @@ function cardsFromHtml(html, defaultCategory) {
   const chunks = source.split('<div class="hg-drama-card"');
   for (let index = 1; index < chunks.length; index++) {
     const chunk = chunks[index];
+    // 只认带 data-track-item-id 的正式卡片：页头隐藏的「搜索建议·猜你喜欢」
+    // 也是 hg-drama-card 结构但没有追踪属性，不能混进列表（会在首页/标签页
+    // 顶部多出几张不属于当前列表的卡片）。
+    const tagEnd = chunk.indexOf(">");
+    if (tagEnd < 0 || chunk.slice(0, tagEnd).indexOf('data-track-item-id="') < 0) {
+      continue;
+    }
     const idMatch = /\/video\/(\d+)\//.exec(chunk);
     if (!idMatch) continue;
     const sourceId = idMatch[1];
@@ -999,6 +1011,31 @@ function aggregateCategories(page) {
   return { items, hasMore: more || failures.length > 0, warning: failures.join("\n") };
 }
 
+/// 官网标签页（/tag/<slug>/，分页 /tag/<slug>/page/N/）：SSR 卡片列表，
+/// 顺序对齐官网页面（综合排序），不再用排序对不上的标签 JSON 接口。
+function tagCatalog(page, entry) {
+  const path = page <= 1
+    ? "/tag/" + entry.slug + "/"
+    : "/tag/" + entry.slug + "/page/" + page + "/";
+  try {
+    const html = fetchPageHtml(path);
+    const items = cardsFromHtml(html, entry.name);
+    if (items.length > 0) {
+      let hasMore = items.length >= 20;
+      const pages = parseInt(firstMatch(html, /data-pages="(\d+)"/), 10);
+      if (Number.isFinite(pages) && pages > 0) {
+        hasMore = page < pages;
+      }
+      return { items, hasMore };
+    }
+  } catch (error) {
+    // 标签页改版/解析不到卡片时退回标签 JSON 接口，别让分类空白。
+  }
+  const body = api("/api/videos/tag/" + encodeURIComponent(entry.apiName) + "?page=" + page + "&size=24");
+  const items = parseCards(body, siteBaseUrl + "/", entry.name);
+  return { items, hasMore: items.length >= 24 };
+}
+
 /// 官网「黄果原创」频道（/original/，分页 /original/2/ …）：页面为 SSR 卡片列表。
 function originalCatalog(page) {
   const path = page <= 1 ? "/original/" : "/original/" + page + "/";
@@ -1045,6 +1082,10 @@ module.exports = {
     }
     if (category === "original") {
       return originalCatalog(page);
+    }
+    const tagEntry = categories.find((entry) => entry.id === category);
+    if (tagEntry && tagEntry.slug) {
+      return tagCatalog(page, tagEntry);
     }
     let selected = categories;
     if (category !== "") {
