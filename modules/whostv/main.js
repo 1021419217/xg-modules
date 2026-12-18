@@ -16,7 +16,8 @@ const PAGE_TTL = 10 * 60 * 1000;
 
 const CATEGORIES = [
   { id: 'latest', name: '最新', path: '/videos', page: '/page-<n>' },
-  { id: 'ranking', name: '排行榜', path: '/ranking/video', page: '/page-<n>' },
+  // 排行榜分页真实格式是 ?page=N，不是 /page-N（后者实测 404）。
+  { id: 'ranking', name: '排行榜', path: '/ranking/video', page: '?page=<n>' },
 ];
 
 function decodeEntities(value) {
@@ -72,6 +73,12 @@ function get(path, referer) {
     throw new Error('whos.tv 连接失败：' + String((error && error.message) || error));
   }
   const status = response.status || 0;
+  if (status === 403 || status === 429) {
+    // 短时频率限制（翻几页/连续重试后触发），不是站点故障也不是人机验证。
+    // 用友好中文提示让用户稍后再试；不要带"验证/人机"字样，避免误触发
+    // App 的「去验证」入口（本站从不需要浏览器验证）。
+    throw new Error('whos.tv 请求太频繁，稍等几秒再试（' + status + '）');
+  }
   if (status < 200 || status >= 300) {
     throw new Error('whos.tv 返回 HTTP ' + status + '（' + path + '）');
   }
