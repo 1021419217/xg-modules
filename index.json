@@ -109,16 +109,16 @@
     {
       "id": "chinax",
       "name": "中国X站",
-      "version": "1.0.2",
+      "version": "1.0.3",
       "description": "中国X站 - 高清国产AV · 分类搜索",
       "api": 1,
       "adult": true,
       "repo": "1021419217/xg-modules",
-      "tag": "v1.0.82",
+      "tag": "v1.0.158",
       "path": "modules/chinax",
       "sha256": {
-        "manifest.json": "30fd0ba7ccf110ba5537a7085171b60011ecf0fac6782297bde539a0fe4b5d5f",
-        "main.js": "8f58f67b3b740cd05fc8d3cd7b03bc5de2988dd656db07eb928dab0177a493fb"
+        "manifest.json": "260c659801245f74131bca33760f1981d8cf2f2796c99adfb2992fb605462675",
+        "main.js": "d51ba4dec8bee4017814ac401c6cf4c05974004481aafc23742eb5afe2aaf38c"
       }
     },
     {
