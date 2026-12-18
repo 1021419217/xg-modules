@@ -1122,6 +1122,27 @@ module.exports = {
     if (query === "" || byteLength(query) > 256) {
       throw new Error("黄果搜索关键词无效");
     }
+    // 2026-12-19 实测：旧搜索接口 /api/search 默认是「综合」排序（老热剧优先），
+    // 不支持 sort 参数；用户搜常见词总感觉翻来覆去都是老内容。官网搜索页有
+    // 综合/最新/最热 三档（默认综合），App 搜索页没有排序切换，这里改走官网
+    // 搜索页 SSR 的「最新」排序，搜出来的顺序跟官网点「最新」一致、新片靠前。
+    // 请求形如 /search/video/<关键词>/?sort=new，翻页 /search/video/<关键词>/2/?sort=new。
+    const encoded = encodeURIComponent(query);
+    try {
+      const path = "/search/video/" + encoded + "/" + (page > 1 ? page + "/" : "") + "?sort=new";
+      const html = fetchPageHtml(path);
+      if (html.indexOf("hg-search-page") >= 0) {
+        const items = cardsFromHtml(html, "");
+        let hasMore = false;
+        const pages = parseInt(firstMatch(html, /data-pages="(\d+)"/), 10);
+        if (Number.isFinite(pages) && pages > 0) {
+          hasMore = page < pages;
+        }
+        return { items, hasMore };
+      }
+    } catch (error) {
+      // 搜索页改版/解析失败时退回旧搜索接口，别让搜索直接报错。
+    }
     const result = api("/api/search?" + encodeQuery({ q: query, page: String(page), size: String(searchPageSize) }));
     if (result !== null && !isRecord(result)) {
       throw dataShapeError("搜索结果类型不符");
