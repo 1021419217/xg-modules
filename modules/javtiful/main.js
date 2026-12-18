@@ -63,8 +63,11 @@ function parseCards(html) {
     const video = link.match(VIDEO_RE);
     if (!video) continue;
     const sourceId = video[1] + '/' + video[2];
-    if (seen[sourceId]) continue;
-    seen[sourceId] = true;
+    // 站点对同一番号会同时上架「-reducing-mosaic 减码版」和原版：标题/封面相同、
+    // 只有 slug 后缀不同，按完整 sourceId 去重抓不住 → 按番号主干去重，保留先出现的一条。
+    const code = video[2].replace(/-reducing-mosaic$/i, '').toLowerCase();
+    if (seen[code]) continue;
+    seen[code] = true;
     const titleAnchor = block.match(/<a[^>]*class="[^"]*video-card__title[^"]*"[^>]*>([\s\S]*?)<\/a>/i);
     const title = attr(block.match(/<a[^>]*class="[^"]*video-card__title[^"]*"[^>]*>/i)?.[0] || '', 'title') ||
       clean(titleAnchor ? titleAnchor[1] : '') ||
