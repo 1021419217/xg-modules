@@ -199,16 +199,16 @@
     {
       "id": "hscangku",
       "name": "黄色仓库",
-      "version": "1.2.6",
+      "version": "1.2.7",
       "description": "黄色仓库（hsck）：日韩AV / 国产系列 / 欧美 / 成人动漫 + 搜索，HLS。1.2.6：修复搜索失败——跳首页检测误把正常搜索页当首页导致所有域名被跳过；域名池按实测搜索页重排，新增可用域名 222.ajuck.cc。",
       "api": 1,
       "adult": true,
       "repo": "1021419217/xg-modules",
-      "tag": "v1.0.82",
+      "tag": "v1.0.159",
       "path": "modules/hscangku",
       "sha256": {
-        "manifest.json": "12fd8d33889bae782a7f8c2e39a29d43293cbea800df14c32e3f923fb29b41c9",
-        "main.js": "748d21eac3b7b64d89a6e3d30cd18053adbdd87ea5dffee42a03ab27aba9b57c"
+        "manifest.json": "250d2ab4032623c9147c01bf8ac32e43cde663d25f2834880045ca38efee656f",
+        "main.js": "3ab83984b6483071d365a839fa10e5d70104f8ff302dc2d2111eff0fd36d29d1"
       }
     },
     {
