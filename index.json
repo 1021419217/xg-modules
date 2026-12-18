@@ -304,16 +304,16 @@
     {
       "id": "javrate",
       "name": "Javrate",
-      "version": "1.0.8",
+      "version": "1.0.9",
       "description": "Javrate：最新/今日/最多人看/無碼/有碼/中文字幕 + 全文搜索，播放走 signedUrl。1.0.8：修复搜索（原为空实现，现对接 /search/A片/{关键词}/?tab=movie&page=N）；作者入口区分女优 /actor/movie/{uuid} 完整作品集与片商 /issuer/{名字}（此前拿女优名请求片商页导致 HTTP 404），片商页不存在时用搜索兜底；修复片商名 HTML 实体未解码导致 maker 为空；详情页保留结构化数据里的女优、发行日期、时长。",
       "api": 1,
       "adult": true,
       "repo": "1021419217/xg-modules",
-      "tag": "v1.0.82",
+      "tag": "v1.0.161",
       "path": "modules/javrate",
       "sha256": {
-        "manifest.json": "fb821bf22a682fe045908fe9bdefbd3ffed3fc226b3278f7a4f815fe59326469",
-        "main.js": "c8bc153991c4a91f8660eee0efc1190e4f3cbcafa6c7577972b8e4c093aa5bc1"
+        "manifest.json": "1d590ade80b0132800187459796ab866ca46c0379539305047d7e59045994139",
+        "main.js": "57bd308359362021b9400b4e08231bdcc004c3f8bd308b30f6b0de3cd7030e97"
       }
     },
     {
