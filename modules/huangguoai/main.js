@@ -41,6 +41,9 @@ const mirrorDomains = ["agdkczeyx.cc", "lbvrhyir.cc", "aqkmowihz.cc", "xxbgwypx.
 // 标签走 /api/videos/tag/{中文名}，实测必须用中文名（英文 slug 返回空）。
 // tag 项的 apiName 存中文，用于 URL 编码；name 是界面显示名。
 const categories = [
+  // 官网导航第 2 个频道「黄果原创」（/original/）。该频道没有公开 JSON 接口
+  // （/api/videos/category/original 返回「分类不存在」），走官网 SSR 页面解析。
+  { id: "original", name: "黄果原创" },
   // 2026-12-02 实测：ai-huanlian / ai-mogai 在主域名和全部镜像均返回
   // HTTP 410「内容已下线」，站点已撤掉这两个分类；留着只会让用户点进去
   // 看到「暂时无法加载」。等站点恢复再补回来，不硬造空分类。
@@ -548,6 +551,89 @@ function parseCards(value, pageUrl, category) {
   return items;
 }
 
+/// 抓官网 SSR 页面 HTML。官网首页的「黄果原创」板块与 /original/ 频道没有对应
+/// 的公开 JSON 接口（/api/videos/category/original 返回「分类不存在」，
+/// /api/home 也不含原创板块），但服务端渲染的 HTML 里直接带了卡片列表。
+function fetchPageHtml(path) {
+  const address = siteBaseUrl + path;
+  const response = host.fetchText({ url: address, referer: siteBaseUrl + "/", mirrors: urlCandidates(address) });
+  return response.body || "";
+}
+
+function firstMatch(text, pattern) {
+  const matched = pattern.exec(text);
+  return matched ? matched[1] : "";
+}
+
+/// 把 SSR 卡片 HTML 解析成与接口同形的数据行，再交给 dramaFromMap，
+/// 确保封面 new2 明文地址、字段规则和 API 路径完全一致。
+function cardsFromHtml(html, defaultCategory) {
+  const items = [];
+  const seen = new Set();
+  let source = String(html || "");
+  const footerAt = source.indexOf('<div class="hg-footer');
+  if (footerAt > 0) {
+    source = source.slice(0, footerAt);
+  }
+  const chunks = source.split('<div class="hg-drama-card"');
+  for (let index = 1; index < chunks.length; index++) {
+    const chunk = chunks[index];
+    const idMatch = /\/video\/(\d+)\//.exec(chunk);
+    if (!idMatch) continue;
+    const sourceId = idMatch[1];
+    if (seen.has(sourceId)) continue;
+    let title = htmlUnescape(firstMatch(chunk, /class="hg-drama-card__title"[^>]*>\s*<a[^>]*>([^<]+)<\/a>/)).trim();
+    if (title === "") {
+      title = htmlUnescape(firstMatch(chunk, /data-track-title="([^"]*)"/)).trim();
+    }
+    if (title === "") continue;
+    const cover = htmlUnescape(firstMatch(chunk, /data-src="([^"]+)"/)).trim();
+    const score = firstMatch(chunk, /class="hg-drama-card__score"[^>]*>([^<]+)</).replace(/分$/, "").trim();
+    const episodeText = firstMatch(chunk, /class="hg-drama-card__episode"[^>]*>([^<]+)</).trim();
+    let original = false;
+    const badgeRe = /class="hg-drama-card__badge[^"]*"[^>]*>([^<]+)</g;
+    let badge;
+    while ((badge = badgeRe.exec(chunk)) !== null) {
+      if (htmlUnescape(badge[1]).trim() === "原创") original = true;
+    }
+    const tags = [];
+    const tagRe = /class="hg-tag"[^>]*>([^<]+)</g;
+    let tag;
+    while ((tag = tagRe.exec(chunk)) !== null) {
+      const text = htmlUnescape(tag[1]).trim();
+      if (text !== "" && !tags.includes(text)) tags.push(text);
+    }
+    let episodeCount = "";
+    let finished = "";
+    const totalMatch = /(?:共|全)\s*(\d+)\s*集/.exec(episodeText);
+    const updateMatch = /更新(?:至|到)?\s*(\d+)\s*集/.exec(episodeText);
+    if (totalMatch) {
+      episodeCount = totalMatch[1];
+      finished = "true";
+    } else if (updateMatch) {
+      episodeCount = updateMatch[1];
+      finished = "false";
+    }
+    const typeName = firstMatch(chunk, /data-track-type-name="([^"]*)"/);
+    let categoryName = defaultCategory || "";
+    if (original) {
+      categoryName = "黄果原创";
+    } else if (typeName.indexOf("漫剧") >= 0) {
+      categoryName = "AI 漫剧";
+    } else if (typeName.indexOf("短剧") >= 0) {
+      categoryName = "AI 短剧";
+    }
+    const row = { id: sourceId, title, cover, score, tags, remark: episodeText };
+    if (episodeCount !== "") row.episode_count = episodeCount;
+    if (finished !== "") row.is_finished = finished;
+    const drama = dramaFromMap(row, siteBaseUrl + "/video/" + sourceId + "/", categoryName);
+    if (drama === null) continue;
+    seen.add(sourceId);
+    items.push(drama);
+  }
+  return items;
+}
+
 function rehost(raw, mirror) {
   const address = parseAddress(raw);
   const target = parseAddress(mirror);
@@ -886,6 +972,49 @@ function parseRanking(rows, pageUrl) {
   return { items, totalPages: 1 };
 }
 
+/// 旧版「全部」的聚合逻辑，保留做首页 HTML 解析失败时的兜底。
+function aggregateCategories(page) {
+  let items = [];
+  const failures = [];
+  let more = false;
+  for (const entry of categories) {
+    if (entry.id === "original") {
+      continue;
+    }
+    let found = [];
+    try {
+      // 热门标签走 /api/videos/tag/{中文名}；官方分类走 /api/videos/category/{route}。
+      // 标签接口不能加 sort=new：new 排序下各标签头几部都是同一批全站最新片。
+      const path = entry.apiName
+        ? "/api/videos/tag/" + encodeURIComponent(entry.apiName)
+        : "/api/videos/category/" + encodeURIComponent(entry.id);
+      const body = api(path + "?page=" + page + "&size=24");
+      found = parseCards(body, siteBaseUrl + "/", entry.name);
+    } catch (error) {
+      failures.push(entry.name + ": " + error.message);
+    }
+    items = items.concat(found);
+    more = more || found.length >= 24;
+  }
+  return { items, hasMore: more || failures.length > 0, warning: failures.join("\n") };
+}
+
+/// 官网「黄果原创」频道（/original/，分页 /original/2/ …）：页面为 SSR 卡片列表。
+function originalCatalog(page) {
+  const path = page <= 1 ? "/original/" : "/original/" + page + "/";
+  const html = fetchPageHtml(path);
+  const items = cardsFromHtml(html, "黄果原创");
+  if (items.length === 0) {
+    throw new Error("黄果原创列表解析为空");
+  }
+  let hasMore = items.length >= 20;
+  const pages = parseInt(firstMatch(html, /data-pages="(\d+)"/), 10);
+  if (Number.isFinite(pages) && pages > 0) {
+    hasMore = page < pages;
+  }
+  return { items, hasMore };
+}
+
 module.exports = {
   validCategory(category) {
     return categories.some((entry) => entry.id === category);
@@ -896,6 +1025,27 @@ module.exports = {
   },
 
   catalogPage(page, category) {
+    // 「全部」= 官网首页的卡片流（黄果原创 → 精选推荐 → 最近上新 → 热播短剧，
+    // 按页面出现顺序去重）。以前是把 AI短剧/漫剧 + 20 个标签各拉 24 条拼起来，
+    // 前 24 条永远是 AI短剧，和官网首页完全对不上，还一次并发 22 个请求。
+    if (category === "") {
+      if (page > 1) {
+        return { items: [], hasMore: false };
+      }
+      try {
+        const html = fetchPageHtml("/");
+        const home = cardsFromHtml(html, "");
+        if (home.length > 0) {
+          return { items: home, hasMore: false };
+        }
+      } catch (error) {
+        // 官网首页改版/解析不到卡片时，退回旧的分类聚合，别让用户白屏。
+      }
+      return aggregateCategories(page);
+    }
+    if (category === "original") {
+      return originalCatalog(page);
+    }
     let selected = categories;
     if (category !== "") {
       const found = categories.find((entry) => entry.id === category);
@@ -903,18 +1053,15 @@ module.exports = {
         selected = [found];
       }
     }
+    if (selected.length === categories.length) {
+      return aggregateCategories(page);
+    }
     let items = [];
     const failures = [];
     let more = false;
     for (const entry of selected) {
       let found = [];
       try {
-        // 热门标签走 /api/videos/tag/{中文名}（英文 slug 实测返回空）；
-        // 官方分类仍走 /api/videos/category/{route}。
-        // 2026-12-02：不能用 sort=new。标签接口虽然按标签过滤了（现代 908 /
-        // 都市 855 / 乱伦 241 条），但 new 排序下每个标签的头几部都是同一批
-        // 全站最新片，用户看到「连着几个分类内容一模一样」。站点默认排序
-        // （等同 sort=hot）各标签差异明显，改回默认。
         const path = entry.apiName
           ? "/api/videos/tag/" + encodeURIComponent(entry.apiName)
           : "/api/videos/category/" + encodeURIComponent(entry.id);
