@@ -319,16 +319,16 @@
     {
       "id": "javtiful",
       "name": "Javtiful",
-      "version": "1.0.3",
+      "version": "1.0.4",
       "description": "Javtiful：最新、分类、频道、女优与搜索；详情页取 ticket，POST playback 返回 MP4/HLS 线路，播放走宿主媒体代理。",
       "api": 1,
       "adult": true,
       "repo": "1021419217/xg-modules",
-      "tag": "v1.0.82",
+      "tag": "v1.0.157",
       "path": "modules/javtiful",
       "sha256": {
-        "manifest.json": "c06ba3d775ddbe1c8ccfdf67816ef68f71ca8f461d053a294ea7206f56725089",
-        "main.js": "90c6b9d70b04a7d3254cc9206100981f4728050dfc3257ae63ffe3b296ef5d48"
+        "manifest.json": "3cdf082512a6c52c8bbebf30276564f4ab6b9a9b6053476504ae01a6d010acac",
+        "main.js": "917091b38e76e5dfffcbb60a1c15a35593fe24032d57e667540ecf777b387f63"
       }
     },
     {
