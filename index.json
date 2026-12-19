@@ -739,16 +739,16 @@
     {
       "id": "xhamster",
       "name": "xHamster",
-      "version": "1.0.2",
+      "version": "1.0.3",
       "description": "xHamster：趋势 / 最新 / 本周最佳 / 50+ 中文分类 + 搜索，HLS 最高 1080p。1.0.0：从 SSR initials 解析列表/详情，逆向 xplayer.js 解密播放源（xplayerRev key + PRNG 流解码 + CDN host 映射），字段含时长 / 演员 / 作者 / 标签 / 发布日期；站点中文界面 zh.xhamster.com，无需过人机。",
       "api": 1,
       "adult": true,
       "repo": "1021419217/xg-modules",
-      "tag": "v1.0.164",
+      "tag": "v1.0.165",
       "path": "modules/xhamster",
       "sha256": {
-        "manifest.json": "cb256ef14017bade337b978b50a5b3dd39ca96453cbd0cf2300ab484c164020f",
-        "main.js": "2bc48875e534ae4e3c2c5730e4a121198659feb3fa2f2115b2f2b3f2158a3c40"
+        "manifest.json": "217c7a1e019eb7f0a4fcdb76f8165c0d7827473014deb6cb7fdeabd6c2afa1ae",
+        "main.js": "e873096003b8bfcc317c2a9338a60ebe20c3d9dc42d88f19ad619704f2495918"
       }
     }
   ]
