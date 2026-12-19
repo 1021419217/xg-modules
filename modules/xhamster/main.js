@@ -284,15 +284,24 @@ module.exports = {
     const title = clean(v.title || m.title) || (cached && cached.title) || key;
     const cover = v.thumbBig || m.thumbURL || (cached && cached.cover) || '';
 
-    // 演员：pornstarModels（真演员）优先，其次 tags 里 isPornstar/isCeleb 的项
+    // 演员：pornstarModels（真演员）优先，其次 tags 里 isPornstar/isCeleb 的项。
+    // 注意：xHamster 的 pornstarModels 混了「真演员」和「用户频道/上传者」两类：
+    //   - 真演员：type2=1/4、uid 为空，有 bdate/country/profession 等演员资料；
+    //   - 用户账号：type2=2 且 uid 非空（如 DaliaMorgan、Blackzone Films、
+    //     IndianLoveStory、Dhaka Bangladesh 这些上传者/频道）。
+    // 一个合集视频曾把 12 个「参演者」全列进来，其中 8 个其实是频道/上传者，
+    // 导致详情页显示一大堆带人头像的胶囊。这里按 type2===2 && uid 剔除账号。
     const actors = [];
     const seenActor = {};
     (v.pornstarModels || []).forEach(function (p) {
+      if (p.type2 === 2 && p.uid) return; // 用户频道/上传者，不是演员
       const name = clean((p.nameI18n && p.nameI18n['zh-cn'] && p.nameI18n['zh-cn'].value) || p.name || p.nameNormalized);
       if (name && !seenActor[name]) { seenActor[name] = 1; actors.push(name); }
     });
     (tc.tags || []).forEach(function (t) {
       if (!t.isPornstar && !t.isCeleb) return;
+      // 同一批「演员」tag 里也可能混入上传者/频道/品牌，排除掉。
+      if (t.isUploader || t.isCreator || t.isChannel || t.isBrand) return;
       const name = clean(t.name);
       if (name && !seenActor[name]) { seenActor[name] = 1; actors.push(name); }
     });
