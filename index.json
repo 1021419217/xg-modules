@@ -244,16 +244,16 @@
     {
       "id": "huangguoai",
       "name": "黄果 AI",
-      "version": "1.1.3",
+      "version": "1.1.4",
       "description": "搜索改为对齐官网「最新」排序（新片靠前，解决老热剧霸榜；按官网搜索页28条/页翻页）；全部=官网首页卡片流；黄果原创与热门标签分类走官网SSR排序；封面new2明文。",
       "api": 1,
       "adult": true,
       "repo": "1021419217/xg-modules",
-      "tag": "v1.0.166",
+      "tag": "v1.0.167",
       "path": "modules/huangguoai",
       "sha256": {
-        "manifest.json": "631c3e15bdb8c01dedbfbaf57839640cc1cde618dfbd4a3137de0744dc03409a",
-        "main.js": "611440c0fefb90d6e50cdeb4a80b1bcf0291b25cdefacc46870e1e23197651b6"
+        "manifest.json": "fc6d0805595be01f7e019d6253da7bc3831cbc12d9d3306136d6e7ae937604bb",
+        "main.js": "7b3b812c6aeb5cbd9f130e0febe3b552bbec9e38e9f2c779ab346248862c7a59"
       }
     },
     {
