@@ -1066,19 +1066,29 @@ module.exports = {
     // 按页面出现顺序去重）。以前是把 AI短剧/漫剧 + 20 个标签各拉 24 条拼起来，
     // 前 24 条永远是 AI短剧，和官网首页完全对不上，还一次并发 22 个请求。
     if (category === "") {
-      if (page > 1) {
-        return { items: [], hasMore: false };
-      }
-      try {
-        const html = fetchPageHtml("/");
-        const home = cardsFromHtml(html, "");
-        if (home.length > 0) {
-          return { items: home, hasMore: false };
+      // 第 1 页保留官网首页卡片流（42 张，和官网看到的顺序一致）。
+      // 2026-12-23 实测：官网首页只是静态推荐流，之前 hasMore=false 导致
+      // 「全部」永远只有 30 多条就提示到底；站点实际有 /api/videos?sort=new
+      // 分页接口（2412 条 / size=42 共 58 页），第 2 页与首页 0 重复。
+      if (page <= 1) {
+        try {
+          const html = fetchPageHtml("/");
+          const home = cardsFromHtml(html, "");
+          if (home.length > 0) {
+            return { items: home, hasMore: true };
+          }
+        } catch (error) {
+          // 官网首页改版/解析不到卡片时，退回旧的分类聚合，别让用户白屏。
         }
-      } catch (error) {
-        // 官网首页改版/解析不到卡片时，退回旧的分类聚合，别让用户白屏。
+        return aggregateCategories(page);
       }
-      return aggregateCategories(page);
+      const body = api("/api/videos?sort=new&page=" + page + "&size=42");
+      const items = parseCards(body === null ? null : body.items, siteBaseUrl + "/", "");
+      const pagination = body === null ? null : body.pagination;
+      const pages = pagination !== null && Number.isFinite(pagination.pages)
+        ? pagination.pages
+        : 0;
+      return { items, hasMore: pages > 0 ? page < pages : items.length >= 42 };
     }
     if (category === "original") {
       return originalCatalog(page);
