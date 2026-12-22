@@ -191,6 +191,12 @@ function parseCards(html) {
     if (key && cardUrl) {
       try { host.cacheSet('page:' + key, cardUrl, 12 * 60 * 60 * 1000); } catch (e) { /* 忽略 */ }
     }
+    // 列表封面（/thumb/<id>.jpg，16:9 清晰图）按 viewkey 暂存，详情优先复用，
+    // 避免详情页改取 <video poster> 造成「列表与详情不是同一张图 / 画质变差」。
+    const listImg = seg.match(/<img[^>]+src="([^"]+)"/);
+    if (key && listImg && listImg[1]) {
+      try { host.cacheSet('cover:' + key, listImg[1], 12 * 60 * 60 * 1000); } catch (e) { /* 忽略 */ }
+    }
     const vid = (seg.match(/playvthumb_(\d+)/) || [])[1] || '';
     // 2026-11 站点改版：标题从 <span class="video-title"> 挪到 <i class="vci">，
     // 两个选择器都保留，旧页面回退也能解析。
@@ -1091,7 +1097,13 @@ module.exports = {
       }
     } catch (e) { host.log('91porn 取播放地址失败: ' + e.message); }
 
-    const drama = toDrama({ sourceId: key, title: meta.title, cover: meta.poster, duration: meta.duration });
+    // 优先复用列表页那张封面，其次取详情页里的 /thumb/<id>.jpg，
+    // 最后才回退 <video poster>，保证列表与详情封面一致、不换图不降质。
+    let cachedCover = '';
+    try { cachedCover = host.cacheGet('cover:' + key) || ''; } catch (e) { /* 忽略 */ }
+    const pageThumb = html.match(/https?:\/\/[^"'\s<>]+\/thumb\/\d+\.jpg/i);
+    const detailCover = cachedCover || (pageThumb ? pageThumb[0] : '') || meta.poster;
+    const drama = toDrama({ sourceId: key, title: meta.title, cover: detailCover, duration: meta.duration });
     // 抓不到真标题就别写，让 App 保留列表页显示过的那个
     if (!meta.title) {
       delete drama.title;
