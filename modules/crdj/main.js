@@ -344,7 +344,9 @@ module.exports = {
     if (!validCategory(value)) throw new Error("91短剧内容分类无效");
 
     if (value === "") {
-      var envelope = parseEnvelope(textGet("/api/videos?page=" + index + "&size=" + PAGE_SIZE), "91短剧");
+      // 2026-12-23 实测：默认 /api/videos 是旧热榜（首页/新片完全对不上），
+      // 官网新片流在 /api/videos?sort=new（4357 条 / 104 页），与黄果 AI 同族。
+      var envelope = parseEnvelope(textGet("/api/videos?sort=new&page=" + index + "&size=" + PAGE_SIZE), "91短剧");
       var data = envelope.data || {};
       var items = parseItems(data, CHANNEL);
       if (items.length === 0) return { items: [], hasMore: false };

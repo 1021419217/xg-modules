@@ -1,8 +1,8 @@
 {
   "id": "crdj",
   "name": "91短剧",
-  "version": "1.0.2",
-  "description": "短剧 · 在线搜索；封面改用 new2 明文地址（原来 pic 加密图解码失败导致封面忽有忽无、加载很慢）。",
+  "version": "1.0.3",
+  "description": "修复「全部」分类取默认旧热榜不同步：改走 /api/videos?sort=new 分页（4357 条 / 104 页，与官网新片同步）；封面使用 new2 明文地址。",
   "runtime": "js",
   "api": 1,
   "adult": true,
