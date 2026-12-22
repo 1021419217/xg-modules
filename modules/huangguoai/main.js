@@ -646,6 +646,73 @@ function cardsFromHtml(html, defaultCategory) {
   return items;
 }
 
+/// 榜单页 SSR 条目：/ranks/hot|recommend|potential/。
+/// 2026-12-23 实测：/api/ranks/hot 与官网热播榜页不同步（20 条只重合 12 条，
+/// 官网 TOP1 在 API 里排第 12），所以榜单以官网 SSR 页面为准，API 仅作兜底。
+function rankingMetricText(chunk) {
+  const valueBlock = firstMatch(chunk, /class="hg-rank-item__value"[^>]*>([\s\S]*?)<\/span>/);
+  const value = htmlUnescape(valueBlock.replace(/<[^>]+>/g, "")).trim();
+  const label = htmlUnescape(firstMatch(chunk, /class="hg-rank-item__label"[^>]*>([^<]+)</)).trim();
+  return label !== "" && value !== "" ? label + " " + value : "";
+}
+
+function parseRankingHtml(html, pageUrl) {
+  const failure = new Error("黄果未返回有效榜单");
+  let source = String(html || "");
+  const footerAt = source.indexOf('<div class="hg-footer');
+  if (footerAt > 0) source = source.slice(0, footerAt);
+  const chunks = source.split('<div class="hg-rank-item"');
+  const items = [];
+  const seen = new Set();
+  for (let index = 1; index < chunks.length; index++) {
+    const chunk = chunks[index];
+    const trackId = firstMatch(chunk, /data-track-id="(\d+)"/);
+    const idMatch = /\/video\/(\d+)\//.exec(chunk);
+    const sourceId = firstNonEmpty(trackId, idMatch ? idMatch[1] : "");
+    if (!sourceIdPattern.test(sourceId) || seen.has(sourceId)) continue;
+    const title = htmlUnescape(firstNonEmpty(
+      firstMatch(chunk, /data-track-title="([^"]*)"/),
+      firstMatch(chunk, /class="hg-rank-item__title"[^>]*>\s*<a[^>]*>([^<]+)<\/a>/)
+    )).trim();
+    if (title === "") continue;
+    const cover = htmlUnescape(firstMatch(chunk, /data-src="([^"]+)"/)).trim();
+    const scoreMatch = /([0-9]+(?:\.[0-9]+)?)\s*分/.exec(chunk);
+    const score = scoreMatch ? scoreMatch[1] : "";
+    const episodeText = firstMatch(chunk, /class="hg-rank-item__ep"[^>]*>([^<]+)</).trim();
+    const desc = htmlUnescape(firstMatch(chunk, /class="hg-rank-item__desc"[^>]*>([^<]*)<\/p>/)).trim();
+    const tags = [];
+    const tagRe = /<a\s+href="\/tag\/[^"]*\/"[^>]*>([^<]+)<\/a>/g;
+    let tag;
+    while ((tag = tagRe.exec(chunk)) !== null) {
+      const text = htmlUnescape(tag[1]).trim();
+      if (text !== "" && !tags.includes(text)) tags.push(text);
+    }
+    let episodeCount = "";
+    let finished = "";
+    const totalMatch = /(?:共|全)\s*(\d+)\s*集/.exec(episodeText);
+    const updateMatch = /更新(?:至|到)?\s*(\d+)\s*集/.exec(episodeText);
+    if (totalMatch) {
+      episodeCount = totalMatch[1];
+      finished = "true";
+    } else if (updateMatch) {
+      episodeCount = updateMatch[1];
+      finished = "false";
+    }
+    const row = { id: sourceId, title, cover, score, tags, desc, remark: episodeText };
+    if (episodeCount !== "") row.episode_count = episodeCount;
+    if (finished !== "") row.is_finished = finished;
+    const drama = dramaFromMap(row, pageUrl, "");
+    if (drama === null) continue;
+    seen.add(sourceId);
+    const item = { rank: items.length + 1, drama };
+    const metric = rankingMetricText(chunk);
+    if (metric !== "") item.metric = metric;
+    items.push(item);
+  }
+  if (items.length === 0) throw failure;
+  return { items, totalPages: 1 };
+}
+
 function rehost(raw, mirror) {
   const address = parseAddress(raw);
   const target = parseAddress(mirror);
@@ -1217,6 +1284,14 @@ module.exports = {
     }
     if (page !== 1) {
       throw new Error("该榜单只有一页");
+    }
+    // 优先解析官网榜单页 SSR，确保与官网展示实时同步；页面改版时才退回旧接口。
+    const pagePath = "/ranks/" + board.path + "/";
+    try {
+      const html = fetchPageHtml(pagePath);
+      return parseRankingHtml(html, siteBaseUrl + pagePath);
+    } catch (error) {
+      // 继续走 API 兜底，别让榜单白屏。
     }
     const ranking = api("/api/ranks/" + board.path);
     if (ranking !== null && !isRecord(ranking)) {
