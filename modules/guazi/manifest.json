@@ -1,0 +1,22 @@
+{
+  "id": "guazi",
+  "name": "瓜子视频",
+  "version": "1.0.2",
+  "description": "瓜子视频：热门分组 / 动漫 / 漫剧 / 电影 / 国产剧 / 短剧 / 搜索，HLS 最高 1080p。1.0.2：按模块铁律优化——标题剔除全部表情符号（含 ZWJ 组合与变体选择符）、补 durationText / onlineDate / score 兜底、API 改完整浏览器指纹而 CDN 保留 App UA、清单补全封面与播放 CDN 域名；3 个接口域名逐个做完详情与播放链路实测。",
+  "runtime": "js",
+  "api": 1,
+  "adult": true,
+  "baseUrl": "https://sdapi.cfxyr5z.com",
+  "hosts": [
+    "sdapi.cfxyr5z.com",
+    "api.bp7kprw.com",
+    "api.yamkxn4.com",
+    "img.ms39pn.com",
+    "img2.ms39pn.com",
+    "images.jjawa.com",
+    "vd.wmvbo.com",
+    "wjm.eny7kg.com"
+  ],
+  "capabilities": ["search"],
+  "allowEmptyCatalog": true
+}
