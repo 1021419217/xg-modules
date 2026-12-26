@@ -100,6 +100,22 @@ function get(path, referer) {
   return res.body || '';
 }
 
+// 作者作品 JSON 接口必须带 XHR 的 Accept，否则站点按普通页面返回 HTML，
+// 导致 JSON 解析永远失败、作者页一路掉进搜索兜底（首屏有结果但翻页断掉）。
+function getJson(path, referer) {
+  const url = path.indexOf('http') === 0 ? path : SITE + path;
+  const headers = {
+    'User-Agent': UA,
+    'Accept': 'application/json, text/plain, */*',
+    'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
+    'X-Requested-With': 'XMLHttpRequest',
+    'Referer': referer || SITE + '/'
+  };
+  const res = host.fetch({ method: 'GET', url: url, headers: headers, followRedirects: true });
+  if (res.status < 200 || res.status >= 300) throw new Error('XVIDEOS 接口返回 HTTP ' + res.status);
+  return res.body || '';
+}
+
 function absolute(href) {
   const h = String(href == null ? '' : href).trim();
   if (!h) return '';
@@ -388,13 +404,17 @@ function searchImpl(page, query) {
 // 静态 HTML 只给 8 个缩略图，接口才给完整列表（模特 388 条 / 频道 553 条，每页 36）。
 function authorApi(id, name, pageIndex) {
   const types = ['pornstars', 'profiles', 'amateurs', 'channels'];
+  let falseCount = 0;
   for (const type of types) {
     try {
-      const body = get('/' + type + '/' + encodeURIComponent(id) + '/videos/best/straight/' + pageIndex);
-      if (!body || body.charAt(0) !== '{') continue;
-      const data = JSON.parse(body);
-      // 翻过末页时接口明确返回 result:false，直接给空页，别再走兜底弹警告。
-      if (data.result === false) return { items: [], hasMore: false, exhausted: true };
+      const path = '/' + type + '/' + encodeURIComponent(id) + '/videos/best/straight/' + pageIndex;
+      const body = getJson(path, SITE + '/' + type + '/' + encodeURIComponent(id));
+      const text = String(body || '').trim();
+      if (!text || text.charAt(0) !== '{') continue;
+      const data = JSON.parse(text);
+      // 某个命名空间返回 result:false 不代表所有类型都没数据，继续试下一个；
+      // 全部类型都明确 result:false 时视为翻过末页，给空页别再走兜底。
+      if (data.result === false) { falseCount++; continue; }
       if (!data.result || !data.videos || !data.videos.length) continue;
       const total = Number(data.nb_videos) || 0;
       const per = Number(data.nb_per_page) || 36;
@@ -416,19 +436,43 @@ function authorApi(id, name, pageIndex) {
       try { host.log('XVIDEOS 作者接口失败(' + type + '): ' + e.message); } catch (err) { /* 忽略 */ }
     }
   }
+  if (falseCount === types.length) {
+    return { items: [], hasMore: false, exhausted: true };
+  }
   return null;
 }
 
-// 作者作品页：优先上面的 JSON 接口拿全部作品；接口不可用时退回静态页解析。
+// 统一收尾：防止站点翻页返回同一批内容时 UI 一直挂着「继续上滑加载更多」。
+// 记录每页内容指纹，若本页与上一页完全相同则明确给 hasMore=false。
+function finishAuthorPage(items, hasMore, ownerKey, n) {
+  const fp = items.length ? (items[0].sourceId + '|' + items.length) : '';
+  const prevKey = 'author-fp:' + ownerKey + ':' + (n - 1);
+  const curKey = 'author-fp:' + ownerKey + ':' + n;
+  try {
+    if (n > 1 && fp) {
+      const prev = String(host.cacheGet(prevKey) || '');
+      if (prev && prev === fp) return { items: [], hasMore: false };
+    }
+    host.cacheSet(curKey, fp, 30 * 60 * 1000);
+  } catch (e) { /* 忽略 */ }
+  return { items: items, hasMore: hasMore && items.length > 0 };
+}
+
+// 作者作品页：优先上面的 JSON 接口拿全部作品；接口不可用时退回静态页解析，
+// 再退回按作者名搜索（搜索兜底允许连续翻页，避免首屏有结果却滑不出下一页）。
 function authorPage(authorId, authorName, page) {
   const n = Number(page || 1) < 1 ? 1 : Number(page || 1);
   const id = String(authorId == null ? '' : authorId).trim().replace(/^\/+|\/+$/g, '');
   const name = clean(authorName || '');
   if (!id && !name) return { items: [], hasMore: false, warning: '缺少作者信息' };
+  const ownerKey = id || name;
 
   if (id) {
     const api = authorApi(id, name, n - 1);
-    if (api) return api;
+    if (api) {
+      if (api.exhausted) return { items: [], hasMore: false };
+      return finishAuthorPage(api.items || [], api.hasMore, ownerKey, n);
+    }
   }
 
   const suffix = n > 1 ? '/' + n : '';
@@ -461,14 +505,14 @@ function authorPage(authorId, authorName, page) {
 
       // 分页控件里出现下一页的链接才算还有更多，光看条数会误判。
       const hasNext = new RegExp('/(?:amateurs|pornstars|profiles)/[^"\\s]*/' + (n + 1) + '(?=[^0-9]|$)|[?&]p=' + (n + 1) + '(?=[^0-9]|$)').test(html);
-      return { items: items, hasMore: hasNext || items.length >= 20 };
+      return finishAuthorPage(items, hasNext, ownerKey, n);
     } catch (e) {
       try { host.log('XVIDEOS 作者页失败(' + path + '): ' + e.message); } catch (err) { /* 忽略 */ }
     }
   }
 
-  // 只在第一页退回搜索，翻页时退回会把搜索结果当作者作品，出现重复卡片。
-  if (name && n <= 1) {
+  // 搜索兜底：首屏走了搜索就必须能连续翻页，否则「继续上滑」永远滑不出结果。
+  if (name) {
     try {
       const r = searchImpl(n, name);
       if (r && r.items && r.items.length) {
@@ -482,7 +526,7 @@ function authorPage(authorId, authorName, page) {
           }
           return d;
         });
-        return { items: r.items, hasMore: r.hasMore };
+        return finishAuthorPage(r.items, r.hasMore, ownerKey, n);
       }
     } catch (e) { /* 走空结果 */ }
   }
