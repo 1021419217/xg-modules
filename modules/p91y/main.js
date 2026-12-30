@@ -13,6 +13,11 @@
 // 模块函数必须同步。
 
 const SITE = 'https://91porny.com';
+// 精品区的真实作者主页挂在新版站（Next.js）：/u/{uid}，作品详情页是 /v/{id}。
+// 主站 91porny.com 没有 /u/，这些作者也没有主站 /author/{名字}（实测 404）。
+// 两个子域实测同内容互通，固定优先用 NEW_SITE，失败再退 NEW_SITE_ALT（均已写入 hosts）。
+const NEW_SITE = 'https://n.91pn119.sbs';
+const NEW_SITE_ALT = 'https://n.91pn134.sbs';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
 const HEADERS = {
@@ -180,7 +185,15 @@ function searchWithFallback(keyword, page) {
 //   4) 信息区没有才看全页，且必须明显胜出（≥3 次且多于其他候选之和）;
 //   5) 最后才用结构化数据。全都不满足就返回 null（宁可没有，也不能全站同一个人）。
 
-const AUTHOR_LINK_RE = /<a[^>]+href="([^"]*(?:\/model\/|\/pornstars?\/|\/profiles?\/|\/channels?\/|\/users?\/|\/uvideos\.php\?UID=|\/author\/|\/uploader\/|\/member\/)[^"]*)"[^>]*>([\s\S]{0,160}?)<\/a>/gi;
+// 注意：不再匹配 /user/ —— 站点顶部导航「上传」按钮是 /user/author-register，
+// 会被 /users?/ 误伤成作者「上传」。只认 /u/{数字uid}、/author/ 等真实作者路径。
+const AUTHOR_LINK_RE = /<a[^>]+href="([^"]*(?:\/u\/\d+|\/model\/|\/pornstars?\/|\/profiles?\/|\/channels?\/|\/uvideos\.php\?UID=|\/author\/|\/uploader\/|\/member\/)[^"]*)"[^>]*>([\s\S]{0,160}?)<\/a>/gi;
+
+function isBadAuthorName(name) {
+  const s = clean(name);
+  if (!s || s.length > 40 || s.indexOf('/') >= 0) return true;
+  return /^(?:上传|上传者|匿名|App下载|登录|登入|注册|未登录|作者|发布者|视频|精品|蝌蚪|麻豆)$/i.test(s);
+}
 
 // 本视频的信息区：从标题前后开始，到「相关推荐 / 评论 / 标签」为止。
 // 作者块有的模板在标题上方，所以起始位置往前多留 3000 字符。
@@ -205,10 +218,58 @@ function hostAbsolute(href) {
 
 function authorIdOf(href) {
   const s = String(href || '');
+  if (s.indexOf('author-register') >= 0) return '';
   let m = s.match(/[?&]UID=(\d+)/i);
   if (m) return m[1];
-  m = s.match(/\/(?:model|pornstars?|profiles?|channels?|users?|author|uploader|member|u)\/([A-Za-z0-9\-_.]+)/i);
+  m = s.match(/\/u\/(\d+)/i);
+  if (m) return m[1];
+  m = s.match(/\/(?:model|pornstars?|profiles?|channels?|users?|author|uploader|member)\/([A-Za-z0-9\-_.]+)/i);
   return m ? m[1] : '';
+}
+
+// 详情页「关于」信息区（id="videoShowTabAbout"）里的 fa-user 区块是本视频作者的
+// 唯一权威来源。返回 undefined 表示页面没有 About 区（交给旧逻辑兜底）；
+// 返回 null 表示明确无链接作者（如蝌蚪/SWAG 写死「匿名」），不再去全页投票乱抓。
+function aboutAuthor(html) {
+  if (!html) return undefined;
+  const i = html.indexOf('id="videoShowTabAbout"');
+  if (i < 0) return undefined;
+  const seg = html.slice(i, i + 8000);
+  const stop = seg.search(/id="videoShowTab(?:Share|Download|Comment)"/i);
+  const block = stop > 0 ? seg.slice(0, stop) : seg;
+  const u = block.search(/fa-user\b/);
+  if (u < 0) return null;
+  const tail = block.slice(u, u + 700);
+  const m = tail.match(/<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/i);
+  if (m) {
+    const name = clean(m[2]);
+    if (isBadAuthorName(name) || m[1].indexOf('author-register') >= 0) return null;
+    const uidM = m[1].match(/\/u\/(\d+)/);
+    if (uidM) return { author: name, authorId: uidM[1], authorUrl: NEW_SITE + '/u/' + uidM[1] };
+    if (m[1].indexOf('/author/') >= 0) {
+      return { author: name, authorId: '', authorUrl: SITE + '/author/' + encodeURIComponent(name) };
+    }
+  }
+  return null;
+}
+
+// 新站 /v/{id} 详情页：作者链接是相对 /u/{uid}，JSON-LD 也有 author.name。
+function newSiteAuthor(html) {
+  if (!html) return null;
+  let name = '';
+  const ld = html.match(/"author"\s*:\s*\{[^{}]{0,200}?"name"\s*:\s*"([^"]{1,60})"/);
+  if (ld) name = clean(ld[1]);
+  const re = /<a[^>]+href="(\/u\/\d+|https?:\/\/[^"/]+\/u\/\d+)"[^>]*>([\s\S]{0,80}?)<\/a>/gi;
+  let m;
+  while ((m = re.exec(html)) !== null) {
+    const n = clean(m[2]) || name;
+    const uid = authorIdOf(m[1]);
+    if (uid && !isBadAuthorName(n)) {
+      return { author: n, authorId: uid, authorUrl: NEW_SITE + '/u/' + uid };
+    }
+  }
+  if (name && !isBadAuthorName(name)) return { author: name, authorId: '', authorUrl: '' };
+  return null;
 }
 
 // 列出所有作者链接（保留重复，重复次数就是投票数）
@@ -219,10 +280,13 @@ function authorCandidates(html) {
   let m;
   while ((m = AUTHOR_LINK_RE.exec(html)) !== null) {
     const name = clean(m[2]);
-    if (!name) continue;
+    if (isBadAuthorName(name)) continue;
+    if (m[1].indexOf('author-register') >= 0) continue;
     const id = authorIdOf(m[1]);
     if (!id && !name) continue;
-    out.push({ author: name, authorId: id, authorUrl: hostAbsolute(m[1]) });
+    const uidM = m[1].match(/\/u\/(\d+)/);
+    const url = uidM ? NEW_SITE + '/u/' + uidM[1] : hostAbsolute(m[1]);
+    out.push({ author: name, authorId: id, authorUrl: url });
   }
   return out;
 }
@@ -297,6 +361,14 @@ function authorHistoryLooksBroken(key, info) {
 
 function parseAuthor(html, key) {
   if (!html) return null;
+  // 新站 /v/ 详情页优先用相对 /u/ 链接 + JSON-LD 定位真实作者
+  if (/^v\//.test(String(key || ''))) {
+    const na = newSiteAuthor(html);
+    if (na) return na;
+  }
+  // 老站「关于」区是权威：有链接取链接，纯文本「匿名」直接返回 null（不再落到导航「上传」）
+  const about = aboutAuthor(html);
+  if (about !== undefined) return about;
   const region = infoRegion(html);
 
   // ① 信息区里的作者标签 / 作者区块（最贴近本视频）
@@ -380,25 +452,62 @@ function toDrama(item) {
 function pageOf(key) {
   const k = String(key || '').trim().replace(/^\/+/, '').replace(/\/+$/, '');
   if (!k) throw new Error('缺少视频编号');
-  if (/^(?:vod|video|videos)\/(?:view|viewhd)\//.test(k)) return { path: k, url: SITE + '/' + k };
+  // 新站作者作品：sourceId 形如 v/{id}，详情页在新站域名下
+  if (/^v\/[A-Za-z0-9]+$/i.test(k)) return { path: k, url: NEW_SITE + '/' + k, isNew: true };
+  if (/^(?:vod|video|videos)\/(?:view|viewhd)\//.test(k)) return { path: k, url: SITE + '/' + k, isNew: false };
   // 只有编号时默认走精品详情页
-  return { path: 'vod/view/' + k, url: SITE + '/vod/view/' + k };
+  return { path: 'vod/view/' + k, url: SITE + '/vod/view/' + k, isNew: false };
+}
+
+function cleanMediaUrl(u) {
+  const url = String(u || '').replace(/\\u0026/g, '&').replace(/&amp;/g, '&');
+  if (url.indexOf('//') === 0) return 'https:' + url;
+  return url;
 }
 
 // 从详情页取出 m3u8 地址
 function mediaOf(html) {
+  if (!html) return '';
+  // 新站 Next.js RSC 数据里是 \"hd\":\"https://…m3u8\" / \"sd\":\"https://…m3u8\"
+  // （转义引号导致 URL 后紧跟反斜杠，通用正则会把末尾 \ 也吃进去，所以优先精确取字段）
+  const hd = html.match(/\\"hd\\":\\"(https?:[^"\\]+?\.m3u8[^"\\]*)/);
+  if (hd) return cleanMediaUrl(hd[1]);
+  const sd = html.match(/\\"sd\\":\\"(https?:[^"\\]+?\.m3u8[^"\\]*)/);
+  if (sd) return cleanMediaUrl(sd[1]);
   const tags = html.match(/<video[^>]*>/gi) || [];
   for (const tag of tags) {
     if (tag.indexOf('video-play') < 0 && tag.indexOf('m3u8') < 0) continue;
     const src = (tag.match(/data-src="([^"]+)"/) || [])[1];
-    if (src) {
-      let url = src.replace(/&amp;/g, '&');
-      if (url.indexOf('//') === 0) url = 'https:' + url;
-      return url;
-    }
+    if (src) return cleanMediaUrl(src);
   }
-  const direct = html.match(/https?:\/\/[^"'\s<>]+\.m3u8[^"'\s<>]*/);
-  return direct ? direct[0].replace(/&amp;/g, '&') : '';
+  const direct = html.match(/https?:\/\/[^"'\\\s<>]+\.m3u8[^"'\\\s<>]*/);
+  return direct ? cleanMediaUrl(direct[0]) : '';
+}
+
+// 新站作者主页作品卡片：<ul class="feed pworks"><li class="note">…</li></ul>
+// 链接 /v/{id}，封面 img.cover-fg，标题 p.t，时长 span.b.time。SSR 固定给前 20 条。
+function parseNewCards(html) {
+  const out = [];
+  const seen = {};
+  if (!html) return out;
+  const parts = html.split('<li class="note">');
+  for (let i = 1; i < parts.length; i++) {
+    const seg = parts[i];
+    const link = seg.match(/href="\/v\/([A-Za-z0-9]+)"/);
+    if (!link) continue;
+    const code = 'v/' + link[1];
+    if (seen[code]) continue;
+    const tm = seg.match(/<p class="t">([\s\S]*?)<\/p>/);
+    const title = tm ? clean(tm[1]) : '';
+    if (!title) continue;
+    let cover = '';
+    const img = seg.match(/<img[^>]+class="cover-fg"[^>]+src="([^"]+)"/) || seg.match(/<img[^>]+src="([^"]+)"/);
+    if (img) cover = img[1].replace(/&amp;/g, '&');
+    const dur = seg.match(/<span class="b time">([^<]*)<\/span>/);
+    seen[code] = 1;
+    out.push({ sourceId: code, title: title, cover: cover, duration: dur ? clean(dur[1]) : '' });
+  }
+  return out;
 }
 
 // 这个站有两种片源：
@@ -506,25 +615,63 @@ module.exports = {
   },
 
 
-  // App 点「作者」时调用。站点有真实作者主页 /author/{名字}，必须抓它，
-  // 不能用作者名去 /search 全文搜索——搜索命中的是「标题里恰好带这个名字」
-  // 的杂片，不是该作者的作品（表现就是点进作者看到一堆不相干的视频）。
+  // App 点「作者」时调用（Go 只传 authorId, authorName, page，不传 authorUrl）。
+  // ① authorId 为数字 uid：精品区作者，主页在新站 /u/{uid}（主站没有此页，会 404）。
+  // ② 其它：主站 /author/{名字}（麻豆等实测 200、24 条/页、?page=N 有效）。
+  // 全程带 allowEmpty=true（底层 anyStatus），不让 Go 把空结果 404 直接变成
+  // 「91porny.com HTTP 404」红字；确实无作品时返回友好 warning。
   author(authorId, authorName, page) {
-    const kw = clean(authorName || '') || String(authorId || '').trim();
-    if (!kw) return { items: [], hasMore: false, warning: '缺少作者信息' };
+    const id = String(authorId || '').trim();
+    const name = clean(authorName || '');
     const n = Number(page || 1) < 1 ? 1 : Number(page || 1);
+
+    if (/^\d+$/.test(id)) {
+      // 新站作者页 SSR 只输出前 20 条且无页码分页链接，第 1 页给满即可
+      if (n > 1) return { items: [], hasMore: false };
+      const bases = [NEW_SITE, NEW_SITE_ALT];
+      let raw = [];
+      let lastErr = '';
+      for (let b = 0; b < bases.length; b++) {
+        try {
+          const html = get(bases[b] + '/u/' + id, bases[b] + '/', true);
+          const cards = parseNewCards(html);
+          if (cards.length || /该作者|作品\s*<|没有.*作品/.test(html)) {
+            raw = cards;
+            break;
+          }
+        } catch (e) { lastErr = e.message; }
+      }
+      if (!raw.length) {
+        return { items: [], hasMore: false, warning: lastErr ? ('读取作者作品失败：' + lastErr) : '该作者暂时没有公开作品' };
+      }
+      const authorUrl = NEW_SITE + '/u/' + id;
+      const items = [];
+      for (let i = 0; i < raw.length; i++) {
+        const it = raw[i];
+        it.author = name || undefined;
+        it.authorId = id;
+        it.authorUrl = authorUrl;
+        try { host.cacheSet('card:' + it.sourceId, JSON.stringify({ title: it.title, cover: it.cover, duration: it.duration || '' }), 30 * 60 * 1000); } catch (e) { /* 忽略 */ }
+        items.push(toDrama(it));
+      }
+      return { items: items, hasMore: false };
+    }
+
+    const kw = name || id;
+    if (!kw) return { items: [], hasMore: false, warning: '缺少作者信息' };
+    if (isBadAuthorName(kw)) return { items: [], hasMore: false, warning: '该视频未提供可检索的作者主页' };
     try {
-      const raw = parseCards(get('/author/' + encodeURIComponent(kw) + '?page=' + n, SITE + '/'));
+      const html = get('/author/' + encodeURIComponent(kw) + '?page=' + n, SITE + '/', true);
+      const raw = parseCards(html || '');
       const items = raw.map(function (it) {
-        it.author = authorName || kw;
-        if (authorId) it.authorId = authorId;
+        it.author = kw;
         return toDrama(it);
       });
-      if (!items.length) return { items: [], hasMore: false, warning: '沒有搜到該作者的作品' };
-      // 作者页每页 24 条，满 24 就认为还有下一页。
-      return { items: items, hasMore: raw.length >= 15 };
+      if (!items.length) return { items: [], hasMore: false, warning: '没有找到该作者的作品' };
+      const hasNext = raw.length >= 15 && (html.indexOf('page=' + (n + 1)) >= 0);
+      return { items: items, hasMore: hasNext };
     } catch (e) {
-      return { items: [], hasMore: false, warning: e.message };
+      return { items: [], hasMore: false, warning: '读取作者作品失败：' + e.message };
     }
   },
 
@@ -547,37 +694,46 @@ module.exports = {
       }
     } catch (e) { /* 忽略 */ }
 
+    const fetchDetail = function () {
+      return get(page.isNew ? page.url : ('/' + page.path), SITE + '/');
+    };
     let html = '';
-    try { html = get('/' + page.path, SITE + '/'); } catch (e) { html = ''; }
+    try { html = fetchDetail(); } catch (e) { html = ''; }
+
+    const cleanTitle = function (s) {
+      return clean(s).replace(/\s*[-–|]\s*(?:九色\s*)?91(?:porny|视频|自拍)(?:\s*\|\s*九色)?[\s\S]*$/i, '').trim();
+    };
 
     // 作者只存在于详情页，所以这里总是抓一次；抓失败不影响打开（标题有列表缓存兜底）。
     let author = null;
     if (html) {
       author = parseAuthor(html, key);
       if (!author) host.log('91porny 詳情頁未解析到作者: ' + key);
+      const ogT = html.match(/property="og:title"[^>]+content="([^"]*)"/);
+      if (ogT && cleanTitle(ogT[1])) title = cleanTitle(ogT[1]);
       if (!title) {
         const t = html.match(/<title[^>]*>([\s\S]*?)<\/title>/);
-        if (t) title = clean(t[1]).replace(/\s*[-–|]\s*91(?:porny|视频|自拍|PORNY)[\s\S]*$/i, '').trim();
-        if (!title) {
-          const og = html.match(/property="og:title"[^>]+content="([^"]*)"/);
-          if (og) title = clean(og[1]);
-        }
+        if (t) title = cleanTitle(t[1]);
       }
-      if (!cover) {
-        const poster = html.match(/data-poster="([^"]+)"/);
-        if (poster) cover = poster[1].replace(/&amp;/g, '&');
+      if (!cover || page.isNew) {
+        const rscPoster = html.match(/\\"poster\\":\\"(https?:[^"\\]+)\\"/);
+        if (rscPoster) cover = cleanMediaUrl(rscPoster[1]);
+        if (!cover) {
+          const poster = html.match(/data-poster="([^"]+)"/);
+          if (poster) cover = poster[1].replace(/&amp;/g, '&');
+        }
         if (!cover) {
           const og = html.match(/property="og:image:secure_url"[^>]+content="([^"]+)"/) || html.match(/property="og:image"[^>]+content="([^"]+)"/);
           if (og) cover = og[1].replace(/&amp;/g, '&');
         }
       }
-      try { host.cacheSet('card:' + key, JSON.stringify({ title: title, cover: cover }), 30 * 60 * 1000); } catch (e) { /* 忽略 */ }
+      try { host.cacheSet('card:' + key, JSON.stringify({ title: title, cover: cover, duration: cardDuration }), 30 * 60 * 1000); } catch (e) { /* 忽略 */ }
     }
     if (!title) title = key;
 
     // 详情页阶段把播放信息处理好并缓存（走官方 prepareWebMedia）
     try {
-      if (!html) { try { html = get('/' + page.path, SITE + '/'); } catch (e) { html = ''; } }
+      if (!html) { try { html = fetchDetail(); } catch (e) { html = ''; } }
       if (html) {
         const prepared = prepareMedia(html, page.url);
         host.cacheSet(cacheKey(key), JSON.stringify({
@@ -656,7 +812,7 @@ module.exports = {
       }
     } catch (e) { /* 走现场取 */ }
 
-    const html = get('/' + page.path, SITE + '/');
+    const html = get(page.isNew ? page.url : ('/' + page.path), SITE + '/');
     return prepareMedia(html, page.url);
   }
 };
