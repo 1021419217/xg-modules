@@ -472,18 +472,19 @@ module.exports = {
     const master = this._masterUrl(sources);
     if (!master) throw new Error('xHamster 解密后没有可用的 HLS 地址');
 
-    // 优化：不再把 master 多码率列表直接交给播放器。master 会让 mpv 先跑
-    // ABR 带宽探测才起播，高码率档（4K）首帧慢；拖动进度还会重新选档、预缓冲
-    // 分片，表现为「有的视频慢、拖动缓冲慢」。改用站点自带的单档 m3u8：
-    // 每档都是独立列表，打开即用，不探测；封顶 1080p（手机屏幕用不到 2160p，
-    // 且高码率反而拖慢缓冲），其余档放进 variants 供画质菜单切换。
+    // 不再把 master 多码率列表直接交给播放器（避免 ABR 探测导致起播慢、拖动重选档）。
+    // 1.0.4：默认档由 1080p 改为 720p——实测 xhcdn 不同节点吞吐差异大且波动明显，
+    // 1080p 平均码率约 3.94Mbps 在慢节点缓冲跟不上会一卡一卡；720p 约 1.3Mbps（约 1/3），
+    // 起播缓冲攒得快、抗节点波动余量更大。1080p 及其余档放进 variants 供清晰度菜单手动切换。
     const tiers = this._tierList(sources, pageUrl).filter((t) => t.quality <= 1080);
     if (tiers.length) {
-      const primary = tiers[0];
-      const media = host.prepareWebMedia({ url: primary.url, referer: pageUrl, quality: primary.quality }, 'xHamster');
+      // tiers 已按画质从高到低排序：优先精确 720p；站点无 720p 时取低于 720p 的最高档，再兜底最高可用档
+      const primary = tiers.find((t) => t.quality === 720) ||
+        tiers.filter((t) => t.quality < 720)[0] || tiers[0];
+      const media = host.prepareWebMedia({ url: primary.url, referer: primary.referer || pageUrl, quality: primary.quality }, 'xHamster');
       if (media && media.playlist) {
         media.durationMs = media.durationMs || pack.durationMs || 0;
-        media.variants = tiers.slice(1);
+        media.variants = tiers.filter((t) => t.quality !== primary.quality);
         return media;
       }
     }

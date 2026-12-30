@@ -1,8 +1,8 @@
 {
   "id": "xhamster",
   "name": "xHamster",
-  "version": "1.0.3",
-  "description": "xHamster：趋势 / 最新 / 本周最佳 / 50+ 中文分类 + 搜索，HLS 最高 1080p。1.0.3：修复详情页演员栏出现一大堆人名——站点 pornstarModels 混入了用户频道/上传者（type2=2 且有 uid，如 DaliaMorgan、Blackzone Films），现按此剔除，只留真演员；tags 演员同步排除上传者/频道/品牌。1.0.2：分类翻页改路径式、hasMore 用 SSR 末页、hd/4k 卡片解析。1.0.1：单档 m3u8 起播优化封顶 1080p。1.0.0：SSR initials 解析列表/详情、逆向 xplayer 解密播放源。",
+  "version": "1.0.4",
+  "description": "xHamster：趋势 / 最新 / 本周最佳 / 50+ 中文分类 + 搜索，HLS 最高 1080p。1.0.4：默认档改为 720p（1080p 保留在清晰度菜单手动切换），缓解 CDN 节点波动导致的起播慢与卡顿。1.0.3：修复详情页演员栏出现一大堆人名——站点 pornstarModels 混入了用户频道/上传者（type2=2 且有 uid，如 DaliaMorgan、Blackzone Films），现按此剔除，只留真演员；tags 演员同步排除上传者/频道/品牌。1.0.2：分类翻页改路径式、hasMore 用 SSR 末页、hd/4k 卡片解析。1.0.1：单档 m3u8 起播优化封顶 1080p。1.0.0：SSR initials 解析列表/详情、逆向 xplayer 解密播放源。",
   "runtime": "js",
   "api": 1,
   "adult": true,
