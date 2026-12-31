@@ -469,16 +469,16 @@
     {
       "id": "pornhub",
       "name": "Pornhub",
-      "version": "1.2.3",
+      "version": "1.2.4",
       "description": "Pornhub：热门/最新/本周/本月好评排序 + 站点全部 105 个色情类型分类 + 搜索，1080p HLS。1.2.3：补齐「热门色情片类型/所有色情片类型」下全部 105 个分类。",
       "api": 1,
       "adult": true,
       "repo": "1021419217/xg-modules",
-      "tag": "v1.0.82",
+      "tag": "v1.0.177",
       "path": "modules/pornhub",
       "sha256": {
-        "manifest.json": "c9328ba9aa4b8ed922cb0924cda8728aa81c3a52df93efca61b5bdbaa9b31cb7",
-        "main.js": "891882856b12ef0abbf477afb012b5d888c2db5250c3792197e4291ed6e7bee2"
+        "manifest.json": "23b2646a54aa77e6a2b60f8584173d6536917c75d39041b424c33931fe3c50f1",
+        "main.js": "d9f3dda565801eb2a80465aaf2f872e2a4fef72c3df2b8a9fd0b330d38292dc8"
       }
     },
     {
