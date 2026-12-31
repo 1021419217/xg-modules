@@ -2,6 +2,16 @@
 // 详情页带 schema.org VideoObject 的 JSON-LD，其中 contentUrl 就是可直接播放的 m3u8。
 // 分片托管在 tiktokcdn 上，扩展名伪装成 .image 且带 PNG 头，由本地代理剥离。
 
+// 2027-01-01：源站 av8d.vip 全局 522（Cloudflare 源站连接超时），
+// 第三方境外节点复测同样 522，证书与全网均未见备用域名。
+// 开启维护模式后各入口零网络请求、立即给出明确提示，不再转圈等 20 秒超时。
+// 站方恢复后把 MAINTENANCE 改回 false 发版即可，原有解析逻辑原封不动。
+const MAINTENANCE = true;
+const MAINTENANCE_TIP = 'AV8D 站点维护中，请稍后再试';
+function maintenanceGuard() {
+  if (MAINTENANCE) throw new Error(MAINTENANCE_TIP);
+}
+
 const SITE = 'https://av8d.vip';
 const UA =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
@@ -163,6 +173,7 @@ function decodeTag(href) {
 }
 
 function detail(sourceId) {
+  maintenanceGuard();
   const code = String(sourceId || '').trim();
   if (code === '') throw new Error('AV8D 缺少影片编号');
   const page = get('/videos/' + encodeURIComponent(code));
@@ -336,6 +347,7 @@ function buildMedia(chosen, levels, referer, credentials, playlist, finalUrl) {
 }
 
 function resolveMedia(task) {
+  maintenanceGuard();
   const code = sourceIdOf(task);
   if (code === '') throw new Error('AV8D 缺少影片編號');
   const referer = SITE + '/videos/' + encodeURIComponent(code);
@@ -439,6 +451,7 @@ function resolveMedia(task) {
 
 // App 点「作者」时调用：演员作品集页 /actor/{名字}，支持 ?page=N
 function authorPage(authorId, authorName, page) {
+  maintenanceGuard();
   const name = clean(authorName || '') || clean(authorId || '');
   if (name === '') return { items: [], hasMore: false };
   const n = Number(page || 1) < 1 ? 1 : Number(page || 1);
@@ -473,6 +486,7 @@ module.exports = {
   },
 
   catalogPage(page, category) {
+    maintenanceGuard();
     const current = Number(page || 1) < 1 ? 1 : Number(page || 1);
     const response = get(listPath(category, current));
     const items = parseCards(response.text).map(toDrama);
@@ -487,6 +501,7 @@ module.exports = {
   },
 
   search(page, query) {
+    maintenanceGuard();
     const kw = clean(query || '');
     if (kw === '') return { items: [], hasMore: false };
     const n = Number(page || 1) < 1 ? 1 : Number(page || 1);
