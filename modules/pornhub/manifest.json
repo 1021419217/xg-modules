@@ -1,8 +1,8 @@
 {
   "id": "pornhub",
   "name": "Pornhub",
-  "version": "1.2.3",
-  "description": "Pornhub：热门/最新/本周/本月好评排序 + 站点全部 105 个色情类型分类 + 搜索，1080p HLS。1.2.3：补齐「热门色情片类型/所有色情片类型」下全部 105 个分类。",
+  "version": "1.2.4",
+  "description": "Pornhub：热门/最新/本周/本月好评排序 + 站点全部 105 个色情类型分类 + 搜索，1080p HLS。1.2.3：补齐「热门色情片类型/所有色情片类型」下全部 105 个分类。1.2.4：修封面过期导致加载不出来/特别慢——列表封面改用 24h 签名，过期返回 470/471；新增 cover 能力，封面失效时直接抓详情页 twitter:image 长期签名（validto=2125）替换并写回目录缓存，detail 也优先长期签名并校验缓存签名是否过期。",
   "runtime": "js",
   "api": 1,
   "adult": true,
@@ -12,7 +12,8 @@
     "*.phncdn.com"
   ],
   "capabilities": [
-    "search"
+    "search",
+    "cover"
   ],
   "allowEmptyCatalog": false,
   "baseUrl": "https://www.pornhub.com"

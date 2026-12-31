@@ -225,6 +225,41 @@ function get(path, referer) {
   return res.body || '';
 }
 
+// 详情页/列表页的封面签名会过期：
+//   og:image / 列表 src  → pix-fl.phncdn.com + hdnea 签名，只有 24 小时有效，
+//                          过期后 CDN 返回 470/471，App 整批封面就出不来。
+//   twitter:image        → pix-egi.phncdn.com + validto=4891363200（2125 年）长期签名，
+//                          或老站 ei.phncdn.com 的免签名地址，基本永不过期。
+// 优先采信长期签名，并在复用缓存前校验签名是否还有效。
+function coverIsFresh(url) {
+  const s = String(url || '');
+  if (!/^https?:\/\//i.test(s)) return false;
+  const now = Math.floor(Date.now() / 1000);
+  const hdnea = s.match(/hdnea=[^"&]*~exp=(\d+)/i);
+  if (hdnea) return Number(hdnea[1]) > now + 3600;
+  const validto = s.match(/[?&]validto=(\d+)/i);
+  if (validto) return Number(validto[1]) > now + 3600;
+  return true;
+}
+
+function metaContent(html, name) {
+  const tags = String(html || '').match(/<meta\b[^>]*>/gi) || [];
+  for (const tag of tags) {
+    if (tag.indexOf(name) < 0) continue;
+    const m = tag.match(/\bcontent="([^"]+)"/i);
+    if (m) return m[1].replace(/&amp;/g, '&');
+  }
+  return '';
+}
+
+function longCoverOf(html) {
+  const tw = metaContent(html, 'twitter:image');
+  const og = metaContent(html, 'og:image');
+  if (tw && coverIsFresh(tw)) return tw;
+  if (og && coverIsFresh(og)) return og;
+  return tw || og;
+}
+
 // 括号配对的数组提取（字符串内的 ] 不算）
 function balancedArray(text, marker) {
   const at = text.indexOf(marker);
@@ -601,7 +636,7 @@ function clockText(seconds) {
 
 function detailOf(html, key) {
   const titleM = html.match(/property="og:title"[^>]+content="([^"]*)"/);
-  const coverM = html.match(/property="og:image"[^>]+content="([^"]+)"/);
+  const cover = longCoverOf(html);
   const durM = html.match(/"video_duration"\s*:\s*"?(\d+)/);
   // 站点把元数据写成 JS 对象（单引号 + 空格），日期形如 '20261102'
   const dateM = html.match(/'video_date_published'\s*:\s*'(\d{8})'/) ||
@@ -627,7 +662,7 @@ function detailOf(html, key) {
   for (const src of hlsSources(html)) if (src.height > height) height = src.height;
   return {
     title: titleM ? clean(titleM[1]) : '',
-    cover: coverM ? coverM[1].replace(/&amp;/g, '&') : '',
+    cover: cover,
     durationMs: durM ? Number(durM[1]) * 1000 : 0,
     height: height,
     onlineDate: onlineDate,
@@ -636,6 +671,31 @@ function detailOf(html, key) {
 }
 
 module.exports = {
+  // App 原生封面加载失败（典型是 24h 签名过期返回 470/471）时调用。
+  // 必须给全新地址且不能读 card: 缓存，否则会吐回同一个过期签名导致修复失败。
+  // 这里直接抓详情页并优先返回 twitter:image 的长期签名，App 会写回目录缓存，
+  // 之后即使目录缓存回退、网络抖动，这张封面也不会再过期。
+  coverAddress(drama, sourceID) {
+    const raw = String(sourceID == null ? '' : sourceID) ||
+      String((drama && drama.sourceId) || '').split(':').pop();
+    const code = raw.trim().match(/^[a-z0-9]+$/);
+    if (!code) return '';
+    try {
+      const res = host.fetch({
+        method: 'GET',
+        url: siteRoot() + '/view_video.php?viewkey=' + code[0],
+        headers: HEADERS,
+        followRedirects: true,
+        anyStatus: true
+      });
+      if (!res || res.status < 200 || res.status >= 300) return '';
+      return longCoverOf(res.body || '');
+    } catch (e) {
+      try { host.log('Pornhub 封面地址修復失敗: ' + e.message); } catch (e2) { /* 忽略 */ }
+      return '';
+    }
+  },
+
   validCategory(category) {
     return !category || category === 'new' || CATEGORIES.some(function (e) { return e.id === category; });
   },
@@ -647,8 +707,10 @@ module.exports = {
   catalogPage(page, category) {
     if (!this.validCategory(category)) throw new Error('沒有分類 ' + category);
     const raw = parseCards(get(listPath(category, page)));
+    // 列表封面是 24h 短签名，不写入 card: 缓存；detail 会抓详情页的长期签名，
+    // 避免把短签名带到详情/目录缓存里，过 24h 又整批 470/471。
     for (const it of raw) {
-      try { host.cacheSet('card:' + it.sourceId, JSON.stringify({ title: it.title, cover: it.cover }), 30 * 60 * 1000); } catch (e) { /* 忽略 */ }
+      try { host.cacheSet('card:' + it.sourceId, JSON.stringify({ title: it.title }), 30 * 60 * 1000); } catch (e) { /* 忽略 */ }
     }
     return { items: raw.map(toDrama), hasMore: raw.length >= 15 };
   },
@@ -664,8 +726,10 @@ module.exports = {
       body = '';
     }
     const raw = parseCards(body);
+    // 列表封面是 24h 短签名，不写入 card: 缓存；detail 会抓详情页的长期签名，
+    // 避免把短签名带到详情/目录缓存里，过 24h 又整批 470/471。
     for (const it of raw) {
-      try { host.cacheSet('card:' + it.sourceId, JSON.stringify({ title: it.title, cover: it.cover }), 30 * 60 * 1000); } catch (e) { /* 忽略 */ }
+      try { host.cacheSet('card:' + it.sourceId, JSON.stringify({ title: it.title }), 30 * 60 * 1000); } catch (e) { /* 忽略 */ }
     }
     return { items: raw.map(toDrama), hasMore: raw.length >= 15 };
   },
@@ -737,7 +801,8 @@ module.exports = {
     let cover = '';
     try {
       const c = host.cacheGet('card:' + code);
-      if (c) { const card = JSON.parse(c); title = card.title || ''; cover = card.cover || ''; }
+      // 旧缓存里可能还留着 24h 过期的短签名，过期的一律丢弃，交回详情页重取
+      if (c) { const card = JSON.parse(c); title = card.title || ''; cover = coverIsFresh(card.cover) ? card.cover : ''; }
     } catch (e) { /* 忽略 */ }
 
     let html = '';
@@ -761,7 +826,7 @@ module.exports = {
       if (info.height) badge = info.height + 'p';
       onlineDate = info.onlineDate || '';
       actors = info.actors || [];
-      try { host.cacheSet('card:' + code, JSON.stringify({ title: title, cover: cover }), 30 * 60 * 1000); } catch (e) { /* 忽略 */ }
+      try { host.cacheSet('card:' + code, JSON.stringify({ title: title, cover: coverIsFresh(cover) ? cover : '' }), 30 * 60 * 1000); } catch (e) { /* 忽略 */ }
 
       // 详情页只缓存「播放地址清单」（几百字节），不在这里抓列表：
       // 详情页要快（官方模块那种手感），点播放时再用这份清单抓 master(约 200B) + 列表(约 8KB)。
