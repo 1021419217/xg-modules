@@ -230,6 +230,50 @@ function parseCards(html) {
   return out;
 }
 
+// 搜索结果相关性：站点搜索是「整串连续匹配标题」，空格分词时按全部词命中计。
+// 站点在 0 命中时会补一屏推荐视频，所以必须按命中数判断是不是真搜到了。
+function searchHits(items, kw) {
+  const s = clean(kw).toLowerCase();
+  if (!s) return 0;
+  const words = s.split(/\s+/).filter(Boolean);
+  let hits = 0;
+  for (const it of items) {
+    const t = clean(it.title).toLowerCase();
+    if (t.indexOf(s) >= 0) { hits++; continue; }
+    if (words.length > 1 && words.every(w => t.indexOf(w) >= 0)) hits++;
+  }
+  return hits;
+}
+
+// 长词/多词降级候选：按 2/3 → 1/2 → 1/3 截短（至少 2 字），再去虚词与空格。
+function fallbackKeywords(kw) {
+  const raw = clean(kw);
+  const out = [];
+  const add = s => {
+    s = clean(s);
+    if (s.length >= 2 && out.indexOf(s) < 0) out.push(s);
+  };
+  for (const r of [2 / 3, 1 / 2, 1 / 3]) add(raw.slice(0, Math.max(2, Math.floor(raw.length * r))));
+  add(raw.replace(/[与和跟及的了、，,。.\s]+/g, ''));
+  return out.slice(0, 3);
+}
+
+// 取一页搜索结果；403/空响应/挑战页都静默返回空，不打断外层降级。
+function searchOnce(url, kw) {
+  let html = '';
+  try { html = get(url); } catch (e) { return { html: '', items: [], hits: 0, empty: true }; }
+  if (!html || isEmptyShell(html)) {
+    return { html: html || '', items: [], hits: 0, empty: true };
+  }
+  const items = parseCards(html).map(toDrama);
+  return {
+    html: html,
+    items: items,
+    hits: searchHits(items, kw),
+    empty: /did not return any results|沒有找到|没有找到/i.test(html)
+  };
+}
+
 function listPath(category, page) {
   const n = Number(page || 1) < 1 ? 1 : Number(page || 1);
   let path;
@@ -270,6 +314,10 @@ function isGenericTitle(title) {
 // WebView 的指纹和 UA 是一致的，实测能拿到 8 万字符的真页面。
 function isEmptyShell(html) {
   const text = String(html || '');
+  // 列表/搜索页实测常在 29KB~30KB（例如 14 条卡片 29326 字符、只有 12 个注释块），
+  // 若单按 30000 长度一刀切会被误判成「注释包住的空壳页」，连带把降级候选也废掉。
+  // 有真实卡片或分页导航的页面一律不是空壳。
+  if (/class="(?:vci|video-title)[^"]*"|class="pagingnav"/.test(text)) return false;
   if (text.length > 30000) return false;
   const comments = text.split('<!--').length - 1;
   const hasPlayer = text.indexOf('vbG') >= 0 || /<source[^>]+src=/.test(text);
@@ -1046,22 +1094,31 @@ module.exports = {
     // 只要有 warning 就会把「停止」变成「无限重试同一页」。限流/挑战页一律静默收尾。
     const url = '/search_result.php?search_id=' + encodeURIComponent(kw) +
       '&search_type=search_videos&page=' + n;
-    let html = '';
-    try {
-      html = get(url);
-    } catch (error) {
-      // 深页 403/429、超时等一律静默收尾（无 warning），保留前面已加载的结果。
-      return { items: [], hasMore: false };
+    let best = searchOnce(url, kw);
+
+    // 2027-01-01 实测根因：91 服务器按 Accept 请求头返回不同搜索结果。
+    // 浏览器导航 / 模块 get() 带 Accept: text/html,... 时正常返回 14~24 条；
+    // App 的 WebView 预抓用 JS fetch()（默认 Accept: */*），服务器直接降级成
+    // 「Your search did not return any results!」(11220 字符) 或残缺的 0~5 条，
+    // 写进 WebPage 缓存后模块命中这份坏页，就表现为「网站正常、App 里 8/10 搜不出来」。
+    // 检测到空结果/卡片明显不足/0 命中时，换一个查询参数穿透页缓存，
+    // 走 Go 客户端带完整 Accept 重取（实测 12 个词全部恢复 14~24 条）。
+    if (best.empty || best.items.length < 20 || best.hits === 0) {
+      const direct = searchOnce(url + '&_nc=1', kw);
+      if (direct.items.length > best.items.length || direct.hits > best.hits) best = direct;
     }
-    // 挑战页（正文被注释、无卡片）也当"翻到头/被限流"处理，正常收尾。
-    // 空正文时登记 WebView 补抓：App 侧 search() 会据此静默重抓并重试一次，
-    // 不再把站点瞬时抖动误报成「没有找到，换个关键词试试」。
-    if (!html || isEmptyShell(html)) {
-      askWebView(url);
-      return { items: [], hasMore: false };
+    // 站点搜索是「整串连续匹配标题」，不分词；长词差一字或多词带空格就 0 命中，
+    // 站点会补一屏推荐视频。和九色 1.2.6 一致，做有限降级截短，捞回真结果。
+    if (best.hits === 0 && n === 1 && kw.length >= 4) {
+      for (const alt of fallbackKeywords(kw)) {
+        const altUrl = '/search_result.php?search_id=' + encodeURIComponent(alt) +
+          '&search_type=search_videos&page=1';
+        const r = searchOnce(altUrl, alt);
+        if (r.hits > 0) { best = r; break; }
+      }
     }
-    const items = parseCards(html).map(toDrama);
-    return { items: items, hasMore: hasNextPage(html, n) };
+    if (!best.items.length) askWebView(SITE + url);
+    return { items: best.items, hasMore: hasNextPage(best.html, n) };
   },
 
   detail(sourceId) {

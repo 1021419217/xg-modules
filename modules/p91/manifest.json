@@ -1,8 +1,8 @@
 {
   "id": "p91",
   "name": "91porn",
-  "version": "3.5.5",
-  "description": "91视频：列表/搜索/详情三类页面统一走已验证 WebView 预抓。3.5.5：首选地址与 App 自动重抓队列对齐——用持久化 state 的最新 c= 令牌重建 &viewtype=basic&category=md（实测重抓 49236 字符真页面），卡片旧链接退为兜底，避免预抓/重抓/取页三者 URL 不一致导致页缓存命不中仍报 len=0。3.5.4：站点详情页恢复「必须带 c= 令牌」（裸链接 403 CF 挑战、带 c= 200 真页面），改为首选带 c= 完整链接并让 prefetchUrl 与 fetchDetailPage 严格同址；搜索页相对链接补主站前缀，空正文也触发刷新令牌自愈。3.5.3：空响应 6 秒递增重试并登记 WebView 补抓，不再误弹验证。",
+  "version": "3.5.6",
+  "description": "91视频：列表/搜索/详情三类页面统一走已验证 WebView 预抓。3.5.6：修搜索「网站正常、App 里 8/10 搜不出来」——站点按 Accept 请求头区分搜索结果，WebView 预抓的 JS fetch 默认 Accept: */* 被降级成「Your search did not return any results!」或残缺页并写进页缓存，模块命中后返回空；现在检测到空结果/卡片不足/0 命中时自动穿透缓存用完整 Accept 重取，并对长词/多词整串 0 命中做有限降级截短重试（同九色 1.2.6）。3.5.5：首选地址与 App 自动重抓队列对齐——用持久化 state 的最新 c= 令牌重建 &viewtype=basic&category=md（实测重抓 49236 字符真页面），卡片旧链接退为兜底，避免预抓/重抓/取页三者 URL 不一致导致页缓存命不中仍报 len=0。3.5.4：站点详情页恢复「必须带 c= 令牌」（裸链接 403 CF 挑战、带 c= 200 真页面），改为首选带 c= 完整链接并让 prefetchUrl 与 fetchDetailPage 严格同址；搜索页相对链接补主站前缀，空正文也触发刷新令牌自愈。3.5.3：空响应 6 秒递增重试并登记 WebView 补抓，不再误弹验证。",
   "runtime": "js",
   "api": 1,
   "adult": true,
