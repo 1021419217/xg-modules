@@ -312,42 +312,42 @@ function askWebView(pageUrl) {
 // 返回空壳）。依次尝试：① 列表页存下的该视频完整链接（进程内存，杀后台会丢）；
 // ② 用持久化 state 里的会话令牌重建（杀后台后靠这条救命）；③ 实在没有令牌才
 // 退回裸链接（游客态或首次进入，站点多半挑战，交给上层走验证流程）。
+function rebuiltDetailUrl(key, csrf) {
+  return SITE + '/view_video.php?viewkey=' + key +
+    '&page=1&c=' + encodeURIComponent(csrf) + '&viewtype=basic&category=md';
+}
+
 function detailUrl(key) {
   // 2027-01-01 实测站点已改回「详情页必须带 c= 令牌」：
-  // 裸链接一律 403 Cloudflare 挑战，带 c= 的完整链接一律 200 返回 4.5 万字符真页面
-  // （列表页与搜索页各抽 3 条全部复现）。3.5.3 把裸链接设为首选、prefetchUrl
-  // 也返回裸链接，导致 WebView 预抓白做、带 c= 的链接走 Go 客户端被 CF 拦，
-  // 详情与 resolveMedia 都拿到 len=0。
-  // 优先取列表/搜索卡片存下的完整链接，其次用持久化 state 的 c= 重建，
-  // 保证 prefetchUrl 与 fetchDetailPage 第一候选逐字节一致、能命中页缓存。
+  // 裸链接一律 403 Cloudflare 挑战，带 c= 的完整链接一律 200 返回 4.3~4.9 万字符真页面。
+  // 2027-01-01 08:00 日志进一步确认：App 自动重抓成功（49236 字符）的 URL 正是
+  // 用持久化 state 最新 c= 令牌重建的 &viewtype=basic&category=md 格式；
+  // 卡片里存下的旧 c= 链接（category=mr）反而可能打空正文。
+  // 因此首选最新令牌重建，与 App 的 prefetchUrl / 自动重抓队列严格同址，
+  // 让三者命中同一份 WebView 页缓存；卡片旧链接退为兜底。
+  const csrf = csrfOf();
+  if (csrf) return rebuiltDetailUrl(key, csrf);
   try {
     const cached = String(host.cacheGet('page:' + key) || '');
     if (cached && cached.indexOf('view_video.php?viewkey=' + key) >= 0 && cached.indexOf('c=') >= 0) {
       return cached;
     }
   } catch (e) { /* 忽略 */ }
-  const csrf = csrfOf();
-  if (csrf) {
-    return SITE + '/view_video.php?viewkey=' + key +
-      '&page=1&c=' + encodeURIComponent(csrf) + '&viewtype=basic&category=mr';
-  }
   return SITE + '/view_video.php?viewkey=' + key;
 }
 
-// 取详情页 HTML：带 c= 的完整链接优先；拿到空壳/报错就退回裸链接再试一次。
+// 取详情页 HTML：带 c= 的完整链接优先；拿到空壳/报错就退回其它候选再试。
 // 返回真正取到内容的那条 URL，播放时的 Referer 要用同一个（站点校验一致性）。
 function fetchDetailPage(key) {
   const bare = SITE + '/view_video.php?viewkey=' + key;
   // 首选带 c= 的完整链接（与 prefetchUrl 逐字节一致，命中 WebView 预抓页缓存）
   const urls = [detailUrl(key)];
+  // 卡片里存下的完整链接（不同分类/搜索页的 c= 令牌可能不同，作为兜底）
+  try {
+    const cached = String(host.cacheGet('page:' + key) || '');
+    if (cached && cached.indexOf('view_video.php') >= 0 && urls.indexOf(cached) < 0) urls.push(cached);
+  } catch (e) { /* 忽略 */ }
   if (urls.indexOf(bare) < 0) urls.push(bare);
-  // 持久化 state 里最新会话令牌重建的标准链接，作为令牌失效时的兜底
-  const csrf = csrfOf();
-  if (csrf) {
-    const rebuilt = SITE + '/view_video.php?viewkey=' + key +
-      '&page=1&c=' + encodeURIComponent(csrf) + '&viewtype=basic&category=mr';
-    if (urls.indexOf(rebuilt) < 0) urls.push(rebuilt);
-  }
   let result = { html: '', url: bare };
   let best = { html: '', url: bare, score: 0 };
   let limited = null;
@@ -375,8 +375,7 @@ function fetchDetailPage(key) {
       const listHtml = get('/v.php?next=watch');
       const fresh = saveCsrf(listHtml);
       if (fresh) {
-        const rebuilt = SITE + '/view_video.php?viewkey=' + key +
-          '&page=1&c=' + encodeURIComponent(fresh) + '&viewtype=basic&category=md';
+        const rebuilt = rebuiltDetailUrl(key, fresh);
         const html = get(rebuilt);
         if (html && !isEmptyShell(html)) result = { html: html, url: rebuilt };
       }
