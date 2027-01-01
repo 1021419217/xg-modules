@@ -190,7 +190,11 @@ function parseCards(html) {
     // 裸 viewkey 会被 Cloudflare 直接 403（实测：裸链接 403 / 带 c= 200）。
     // 把卡片里的完整链接记下来，点进详情时优先用它。
     const rawHref = (seg.match(/href="([^"]*view_video\.php[^"]*)"/i) || [])[1] || '';
-    const cardUrl = rawHref.replace(/&amp;/g, '&').replace(/^\/\//, 'https://');
+    let cardUrl = rawHref.replace(/&amp;/g, '&');
+    // 搜索页卡片给的是相对路径（view_video.php?viewkey=...&c=...），
+    // 必须补成绝对地址，prefetchUrl 才能交给 WebView 预抓并命中页缓存。
+    if (cardUrl.indexOf('//') === 0) cardUrl = 'https:' + cardUrl;
+    else if (cardUrl.indexOf('http') !== 0) cardUrl = SITE + (cardUrl.charAt(0) === '/' ? '' : '/') + cardUrl;
     if (key && cardUrl) {
       try { host.cacheSet('page:' + key, cardUrl, 12 * 60 * 60 * 1000); } catch (e) { /* 忽略 */ }
     }
@@ -309,30 +313,39 @@ function askWebView(pageUrl) {
 // ② 用持久化 state 里的会话令牌重建（杀后台后靠这条救命）；③ 实在没有令牌才
 // 退回裸链接（游客态或首次进入，站点多半挑战，交给上层走验证流程）。
 function detailUrl(key) {
-  // 2026-12-31 实测定论：搜索结果卡片里的 c= 令牌在详情页会把页面打成
-  // 200 空正文（同一 viewkey，WebView 抓裸链接拿到 45922 字符真页面，
-  // 抓带 &c= 的链接直接失败）；首页/分类能播只是因为它们的 c= 恰好有效。
-  // 因此统一以裸链接为首选——它同时是 prefetchUrl 返回的 URL，
-  // WebView 预抓缓存和模块 host.fetch 才能严格命中同一条；带 c= 的链接
-  // 退到 fetchDetailPage 的兜底顺序，不再让坏令牌挡住真页面。
+  // 2027-01-01 实测站点已改回「详情页必须带 c= 令牌」：
+  // 裸链接一律 403 Cloudflare 挑战，带 c= 的完整链接一律 200 返回 4.5 万字符真页面
+  // （列表页与搜索页各抽 3 条全部复现）。3.5.3 把裸链接设为首选、prefetchUrl
+  // 也返回裸链接，导致 WebView 预抓白做、带 c= 的链接走 Go 客户端被 CF 拦，
+  // 详情与 resolveMedia 都拿到 len=0。
+  // 优先取列表/搜索卡片存下的完整链接，其次用持久化 state 的 c= 重建，
+  // 保证 prefetchUrl 与 fetchDetailPage 第一候选逐字节一致、能命中页缓存。
+  try {
+    const cached = String(host.cacheGet('page:' + key) || '');
+    if (cached && cached.indexOf('view_video.php?viewkey=' + key) >= 0 && cached.indexOf('c=') >= 0) {
+      return cached;
+    }
+  } catch (e) { /* 忽略 */ }
+  const csrf = csrfOf();
+  if (csrf) {
+    return SITE + '/view_video.php?viewkey=' + key +
+      '&page=1&c=' + encodeURIComponent(csrf) + '&viewtype=basic&category=mr';
+  }
   return SITE + '/view_video.php?viewkey=' + key;
 }
 
 // 取详情页 HTML：带 c= 的完整链接优先；拿到空壳/报错就退回裸链接再试一次。
 // 返回真正取到内容的那条 URL，播放时的 Referer 要用同一个（站点校验一致性）。
 function fetchDetailPage(key) {
-  const bare = detailUrl(key);
-  const urls = [bare];
-  // 卡片里带 c= 的完整链接（首页/分类实测有效）作为兜底
-  try {
-    const cached = String(host.cacheGet('page:' + key) || '');
-    if (cached && cached.indexOf('view_video.php') >= 0 && urls.indexOf(cached) < 0) urls.push(cached);
-  } catch (e) { /* 忽略 */ }
-  // 持久化 state 里最新会话令牌重建的标准链接
+  const bare = SITE + '/view_video.php?viewkey=' + key;
+  // 首选带 c= 的完整链接（与 prefetchUrl 逐字节一致，命中 WebView 预抓页缓存）
+  const urls = [detailUrl(key)];
+  if (urls.indexOf(bare) < 0) urls.push(bare);
+  // 持久化 state 里最新会话令牌重建的标准链接，作为令牌失效时的兜底
   const csrf = csrfOf();
   if (csrf) {
     const rebuilt = SITE + '/view_video.php?viewkey=' + key +
-      '&page=1&c=' + encodeURIComponent(csrf) + '&viewtype=basic&category=md';
+      '&page=1&c=' + encodeURIComponent(csrf) + '&viewtype=basic&category=mr';
     if (urls.indexOf(rebuilt) < 0) urls.push(rebuilt);
   }
   let result = { html: '', url: bare };
@@ -356,8 +369,8 @@ function fetchDetailPage(key) {
       if (score >= 2) return result;
     } catch (e) { /* 换下一条 */ }
   }
-  // 三条都拿到空壳：抓一次列表页刷新 c=，用新令牌重建再试一次（自愈，不弹验证）
-  if (isEmptyShell(result.html)) {
+  // 所有候选都拿到空正文或空壳：抓一次列表页刷新 c=，用新令牌重建再试一次（自愈，不弹验证）
+  if (!result.html || isEmptyShell(result.html)) {
     try {
       const listHtml = get('/v.php?next=watch');
       const fresh = saveCsrf(listHtml);
